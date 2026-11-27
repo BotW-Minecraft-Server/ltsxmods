@@ -10,6 +10,7 @@ import link.botwmcs.core.api.command.LtsxCommandMenuBuilder;
 import link.botwmcs.core.api.command.LtsxCommandRegistrar;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
 final class LtsxCommandRegistrarImpl implements LtsxCommandRegistrar {
     private static final List<String> RESERVED_LITERALS = List.of("help", "?");
@@ -91,6 +92,11 @@ final class LtsxCommandRegistrarImpl implements LtsxCommandRegistrar {
             if (builderConsumer != null) {
                 builderConsumer.accept(new MenuBuilderImpl(child));
             }
+        }
+
+        @Override
+        public void node(LiteralArgumentBuilder<CommandSourceStack> node) {
+            current.rawNodes().add(node);
         }
 
         @Override

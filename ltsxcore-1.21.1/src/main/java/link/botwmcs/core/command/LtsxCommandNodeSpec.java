@@ -1,6 +1,7 @@
 package link.botwmcs.core.command;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -12,6 +13,7 @@ final class LtsxCommandNodeSpec {
     private final String literal;
     private final Component description;
     private final List<LtsxCommandNodeSpec> children = new ArrayList<>();
+    private final List<LiteralArgumentBuilder<CommandSourceStack>> rawNodes = new ArrayList<>();
     private Predicate<CommandSourceStack> requirement = source -> true;
     private Component title;
     private Command<CommandSourceStack> command;
@@ -31,6 +33,10 @@ final class LtsxCommandNodeSpec {
 
     List<LtsxCommandNodeSpec> children() {
         return children;
+    }
+
+    List<LiteralArgumentBuilder<CommandSourceStack>> rawNodes() {
+        return rawNodes;
     }
 
     Predicate<CommandSourceStack> requirement() {

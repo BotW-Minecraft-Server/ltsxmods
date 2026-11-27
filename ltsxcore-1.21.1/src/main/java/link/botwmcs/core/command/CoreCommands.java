@@ -41,6 +41,7 @@ public final class CoreCommands {
         final LtsxCommandRegistrarImpl registrar = new LtsxCommandRegistrarImpl();
 
         registerCoreMenu(registrar);
+        AttributeCommands.register(registrar);
         registerModuleMenus(registrar);
 
         dispatcher.register(LtsxCommandTreeBuilder.buildRoot(CoreIds.ROOT_COMMAND, registrar.rootNodes()));

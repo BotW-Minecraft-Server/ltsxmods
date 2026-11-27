@@ -71,6 +71,9 @@ final class LtsxCommandTreeBuilder {
             for (LtsxCommandNodeSpec child : node.children()) {
                 builder.then(buildNode(child, currentPath, effectiveTitle, depth + 1));
             }
+            for (LiteralArgumentBuilder<CommandSourceStack> raw : node.rawNodes()) {
+                builder.then(raw);
+            }
             return builder;
         }
 

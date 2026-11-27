@@ -10,6 +10,7 @@ import link.botwmcs.core.service.fizzy.FizzyBootstrap;
 import link.botwmcs.core.module.ModuleManager;
 import link.botwmcs.core.net.CoreNetwork;
 import link.botwmcs.core.service.CoreServices;
+import link.botwmcs.core.service.attribute.AttributeFeature;
 import link.botwmcs.core.util.CoreIds;
 import link.botwmcs.core.util.CoreKeys;
 import net.neoforged.bus.api.IEventBus;
@@ -32,6 +33,7 @@ public final class LtsxCoreMod {
         CoreConfig.init(modBus);
         CoreNetwork.register(modBus);
         CoreData.bootstrap();
+        AttributeFeature.bootstrap(modBus, NeoForge.EVENT_BUS);
         CoreEvents.init(NeoForge.EVENT_BUS);
         CoreCommands.init(NeoForge.EVENT_BUS);
 

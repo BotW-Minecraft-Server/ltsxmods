@@ -20,6 +20,7 @@ import link.botwmcs.core.util.CoreKeys;
 public final class ModuleManager {
     private static final AtomicBoolean LOADED = new AtomicBoolean(false);
     private static final CopyOnWriteArrayList<ICoreModule> LOADED_MODULES = new CopyOnWriteArrayList<>();
+    private static final ThreadLocal<String> REGISTERING_MODULE = new ThreadLocal<>();
 
     private ModuleManager() {
     }
@@ -50,6 +51,7 @@ public final class ModuleManager {
                 .thenComparing(ICoreModule::moduleId));
 
         for (ICoreModule module : discovered) {
+            REGISTERING_MODULE.set(module.moduleId());
             try {
                 module.onRegister(context);
                 LOADED_MODULES.add(module);
@@ -62,6 +64,8 @@ public final class ModuleManager {
                         CoreKeys.LOG_PREFIX,
                         module.moduleId(),
                         throwable);
+            } finally {
+                REGISTERING_MODULE.remove();
             }
         }
 
@@ -72,6 +76,14 @@ public final class ModuleManager {
                 CoreKeys.LOG_PREFIX,
                 LOADED_MODULES.size(),
                 loadedList);
+    }
+
+    /**
+     * Module id of the module currently inside {@code onRegister}, or null outside module registration.
+     * Platform registries use it to enforce namespace ownership.
+     */
+    public static String currentRegisteringModule() {
+        return REGISTERING_MODULE.get();
     }
 
     /**
