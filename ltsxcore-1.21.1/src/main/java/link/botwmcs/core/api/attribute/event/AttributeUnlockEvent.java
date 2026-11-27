@@ -17,11 +17,11 @@ public class AttributeUnlockEvent extends Event {
         this.attributeId = java.util.Objects.requireNonNull(attributeId, "attributeId");
     }
 
-    public ServerPlayer player() {
+    public ServerPlayer getPlayer() {
         return player;
     }
 
-    public ResourceLocation attributeId() {
+    public ResourceLocation getAttributeId() {
         return attributeId;
     }
 }

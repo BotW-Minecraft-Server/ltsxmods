@@ -28,23 +28,23 @@ public class AttributeValueChangedEvent extends Event {
         this.cause = java.util.Objects.requireNonNull(cause, "cause");
     }
 
-    public ServerPlayer player() {
+    public ServerPlayer getPlayer() {
         return player;
     }
 
-    public ResourceLocation attributeId() {
+    public ResourceLocation getAttributeId() {
         return attributeId;
     }
 
-    public double oldValue() {
+    public double getOldValue() {
         return oldValue;
     }
 
-    public double newValue() {
+    public double getNewValue() {
         return newValue;
     }
 
-    public Cause cause() {
+    public Cause getCause() {
         return cause;
     }
 }

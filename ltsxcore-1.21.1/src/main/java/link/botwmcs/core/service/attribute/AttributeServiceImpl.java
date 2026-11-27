@@ -3,8 +3,10 @@ package link.botwmcs.core.service.attribute;
 import com.mojang.logging.LogUtils;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import link.botwmcs.core.api.attribute.AttributeDefinition;
 import link.botwmcs.core.api.attribute.AttributeModifier;
 import link.botwmcs.core.api.attribute.AttributeOperation;
@@ -16,8 +18,6 @@ import link.botwmcs.core.api.attribute.event.AttributeValueChangedEvent;
 import link.botwmcs.core.service.attribute.PlayerAttributeContainer.Entry;
 import link.botwmcs.core.service.attribute.vanilla.VanillaBinding;
 import link.botwmcs.core.util.CoreKeys;
-import java.util.List;
-import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,51 +33,66 @@ public final class AttributeServiceImpl implements IAttributeService {
 
     private static final double DT_SECONDS = 0.05;
 
-    private final AttributeRegistryImpl registry;
-    private final AttributeDirtyTracker dirtyTracker;
+    private final AttributeRegistryImpl registry = new AttributeRegistryImpl();
+    private final AttributeDirtyTracker dirty = new AttributeDirtyTracker();
+    private final Map<UUID, PlayerAttributeContainer> containers = new ConcurrentHashMap<>();
 
-    public AttributeServiceImpl(AttributeRegistryImpl registry, AttributeDirtyTracker dirtyTracker) {
-        this.registry = registry;
-        this.dirtyTracker = dirtyTracker;
+    public AttributeRegistryImpl registry() {
+        return registry;
     }
 
-    /** Applies per-second regeneration rates once per tick; see the attribute plan, section 8.3. */
-    void tickRegeneration(MinecraftServer server) {
+    /** Applies per-second regeneration rates and flushes delta sync once per tick; plan section 8.3. */
+    public void tick(MinecraftServer server) {
         List<ResourceLocation> ids = registry.regenIds();
-        if (ids.isEmpty()) {
-            return;
-        }
-        Map<ResourceLocation, AttributeDefinition> definitions = registry.definitions();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            PlayerAttributeContainer container = AttributeFeature.container(player);
-            boolean changed = false;
-            for (ResourceLocation id : ids) {
-                AttributeDefinition definition = definitions.get(id);
-                if (definition == null) {
-                    continue;
+        if (!ids.isEmpty()) {
+            Map<ResourceLocation, AttributeDefinition> definitions = registry.definitions();
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                PlayerAttributeContainer container = container(player);
+                boolean changed = false;
+                for (ResourceLocation id : ids) {
+                    AttributeDefinition definition = definitions.get(id);
+                    if (definition == null) {
+                        continue;
+                    }
+                    Entry entry = container.get(id);
+                    if (entry == null || !entry.unlocked) {
+                        continue;
+                    }
+                    if (player.isDeadOrDying() && !definition.regenWhileDead()) {
+                        continue;
+                    }
+                    double max = computeMax(definition, entry.modifiers.values());
+                    if (entry.value >= max) {
+                        continue;
+                    }
+                    double before = entry.value;
+                    entry.value = Math.min(max, entry.value + definition.regeneration() * DT_SECONDS);
+                    changed = true;
+                    dirty.mark(player.getUUID(), id);
+                    NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, entry.value,
+                            AttributeValueChangedEvent.Cause.REGEN));
                 }
-                Entry entry = container.get(id);
-                if (entry == null || !entry.unlocked) {
-                    continue;
+                if (changed) {
+                    commit(player);
                 }
-                if (player.isDeadOrDying() && !definition.regenWhileDead()) {
-                    continue;
-                }
-                double max = computeMax(definition, entry.modifiers.values());
-                if (entry.value >= max) {
-                    continue;
-                }
-                double before = entry.value;
-                entry.value = Math.min(max, entry.value + definition.regeneration() * DT_SECONDS);
-                changed = true;
-                dirtyTracker.mark(player.getUUID(), id);
-                NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, entry.value,
-                        AttributeValueChangedEvent.Cause.REGEN));
             }
-            if (changed) {
-                container.writeBack(player);
-            }
         }
+        AttributeNetworking.flushDirty(server, dirty);
+    }
+
+    public void remove(ServerPlayer player) {
+        containers.remove(player.getUUID());
+        dirty.clear(player.getUUID());
+    }
+
+    /** Reloads the persisted container after respawn; death policies are applied afterwards. */
+    public void reloadPlayer(ServerPlayer player) {
+        containers.put(player.getUUID(), PlayerAttributeContainer.load(player));
+    }
+
+    public void stop() {
+        containers.clear();
+        dirty.drain();
     }
 
     // ---------------------------------------------------------------- queries
@@ -124,11 +139,11 @@ public final class AttributeServiceImpl implements IAttributeService {
         if (binding != null) {
             return binding.modifiers(player);
         }
-        Entry entry = AttributeFeature.container(player).get(id);
+        Entry entry = container(player).get(id);
         return entry == null ? List.of() : List.copyOf(entry.modifiers.values());
     }
 
-    // ---------------------------------------------------------------- unlock
+    // ---------------------------------------------------------------- unlock & lock
 
     @Override
     public boolean unlock(ServerPlayer player, ResourceLocation id) {
@@ -142,9 +157,26 @@ public final class AttributeServiceImpl implements IAttributeService {
             return false;
         }
         entry.unlocked = true;
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         NeoForge.EVENT_BUS.post(new AttributeUnlockEvent(player, id));
+        return true;
+    }
+
+    @Override
+    public boolean lock(ServerPlayer player, ResourceLocation id) {
+        registry.definition(id);
+        if (registry.binding(id) != null) {
+            return false;
+        }
+        Entry entry = entry(player, id);
+        if (!entry.unlocked) {
+            return false;
+        }
+        entry.unlocked = false;
+        entry.value = 0.0;
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         return true;
     }
 
@@ -165,10 +197,10 @@ public final class AttributeServiceImpl implements IAttributeService {
             }
             entry.value -= amount;
             consumed = true;
-            persist(player);
+            commit(player);
         }
         if (consumed) {
-            dirtyTracker.mark(player.getUUID(), id);
+            dirty.mark(player.getUUID(), id);
             double after = binding != null ? binding.getCurrent(player) : currentOrZero(player, id);
             NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, after,
                     AttributeValueChangedEvent.Cause.CONSUME));
@@ -215,7 +247,7 @@ public final class AttributeServiceImpl implements IAttributeService {
             double before = binding.getCurrent(player);
             double applied = binding.restore(player, amount);
             if (applied != 0.0) {
-                dirtyTracker.mark(player.getUUID(), id);
+                dirty.mark(player.getUUID(), id);
                 NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before,
                         binding.getCurrent(player), AttributeValueChangedEvent.Cause.RESTORE));
             }
@@ -233,8 +265,8 @@ public final class AttributeServiceImpl implements IAttributeService {
         }
         double before = entry.value;
         entry.value = Math.min(max, entry.value + applied);
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, entry.value,
                 AttributeValueChangedEvent.Cause.RESTORE));
         return entry.value - before;
@@ -249,7 +281,7 @@ public final class AttributeServiceImpl implements IAttributeService {
             binding.setCurrent(player, value);
             double after = binding.getCurrent(player);
             if (after != before) {
-                dirtyTracker.mark(player.getUUID(), id);
+                dirty.mark(player.getUUID(), id);
             }
             NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, after,
                     AttributeValueChangedEvent.Cause.SET));
@@ -266,8 +298,8 @@ public final class AttributeServiceImpl implements IAttributeService {
             return;
         }
         entry.value = clamped;
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, clamped,
                 AttributeValueChangedEvent.Cause.SET));
     }
@@ -288,7 +320,7 @@ public final class AttributeServiceImpl implements IAttributeService {
         if (binding != null) {
             boolean replaced = binding.removeModifier(player, sourceId);
             binding.addModifier(player, modifier);
-            dirtyTracker.mark(player.getUUID(), id);
+            dirty.mark(player.getUUID(), id);
             NeoForge.EVENT_BUS.post(new AttributeModifierChangedEvent(player, id, modifier,
                     replaced ? AttributeModifierChangedEvent.Kind.REPLACED
                             : AttributeModifierChangedEvent.Kind.ADDED));
@@ -296,8 +328,8 @@ public final class AttributeServiceImpl implements IAttributeService {
         }
         Entry entry = entry(player, id);
         AttributeModifier previous = entry.modifiers.put(sourceId, modifier);
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         NeoForge.EVENT_BUS.post(new AttributeModifierChangedEvent(player, id, modifier,
                 previous != null ? AttributeModifierChangedEvent.Kind.REPLACED
                         : AttributeModifierChangedEvent.Kind.ADDED));
@@ -312,7 +344,7 @@ public final class AttributeServiceImpl implements IAttributeService {
             List<AttributeModifier> before = binding.modifiers(player);
             boolean removed = binding.removeModifier(player, sourceId);
             if (removed) {
-                dirtyTracker.mark(player.getUUID(), id);
+                dirty.mark(player.getUUID(), id);
                 AttributeModifier removedModifier = before.stream()
                         .filter(modifier -> modifier.sourceId().equals(sourceId))
                         .findFirst()
@@ -327,28 +359,11 @@ public final class AttributeServiceImpl implements IAttributeService {
         if (removed == null) {
             return false;
         }
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         NeoForge.EVENT_BUS.post(new AttributeModifierChangedEvent(player, id, removed,
                 AttributeModifierChangedEvent.Kind.REMOVED));
         clampToMax(player, id, registry.definition(id), entry);
-        return true;
-    }
-
-    @Override
-    public boolean lock(ServerPlayer player, ResourceLocation id) {
-        registry.definition(id);
-        if (registry.binding(id) != null) {
-            return false;
-        }
-        Entry entry = entry(player, id);
-        if (!entry.unlocked) {
-            return false;
-        }
-        entry.unlocked = false;
-        entry.value = 0.0;
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
         return true;
     }
 
@@ -370,17 +385,17 @@ public final class AttributeServiceImpl implements IAttributeService {
             NeoForge.EVENT_BUS.post(new AttributeModifierChangedEvent(player, id, modifier,
                     AttributeModifierChangedEvent.Kind.REMOVED));
         }
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        dirty.mark(player.getUUID(), id);
+        commit(player);
         clampToMax(player, id, registry.definition(id), entry);
         return count;
     }
 
     // ---------------------------------------------------------------- respawn policies
 
-    void applyRespawnPolicies(ServerPlayer player, PlayerAttributeContainer container) {
-        boolean dirty = false;
-        for (Map.Entry<ResourceLocation, Entry> item : container.entries().entrySet()) {
+    void applyRespawnPolicies(ServerPlayer player) {
+        boolean changed = false;
+        for (Map.Entry<ResourceLocation, Entry> item : container(player).entries().entrySet()) {
             AttributeDefinition definition = registry.definitions().get(item.getKey());
             Entry entry = item.getValue();
             if (definition == null || !entry.unlocked
@@ -391,14 +406,14 @@ public final class AttributeServiceImpl implements IAttributeService {
             if (entry.value != max) {
                 double before = entry.value;
                 entry.value = max;
-                dirty = true;
-                dirtyTracker.mark(player.getUUID(), item.getKey());
+                changed = true;
+                dirty.mark(player.getUUID(), item.getKey());
                 NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, item.getKey(), before, max,
                         AttributeValueChangedEvent.Cause.DEATH_RESET));
             }
         }
-        if (dirty) {
-            container.writeBack(player);
+        if (changed) {
+            commit(player);
         }
     }
 
@@ -416,16 +431,20 @@ public final class AttributeServiceImpl implements IAttributeService {
     }
 
     private double currentOrZero(ServerPlayer player, ResourceLocation id) {
-        Entry entry = AttributeFeature.container(player).get(id);
+        Entry entry = container(player).get(id);
         return entry != null && entry.unlocked ? entry.value : 0.0;
     }
 
     private Entry entry(ServerPlayer player, ResourceLocation id) {
-        return AttributeFeature.container(player).entry(id);
+        return container(player).entry(id);
     }
 
-    private static void persist(ServerPlayer player) {
-        AttributeFeature.container(player).writeBack(player);
+    private PlayerAttributeContainer container(ServerPlayer player) {
+        return containers.computeIfAbsent(player.getUUID(), ignored -> PlayerAttributeContainer.load(player));
+    }
+
+    private void commit(ServerPlayer player) {
+        container(player).commit(player);
     }
 
     private void clampToMax(ServerPlayer player, ResourceLocation id, AttributeDefinition definition, Entry entry) {
@@ -439,8 +458,7 @@ public final class AttributeServiceImpl implements IAttributeService {
         }
         double before = entry.value;
         entry.value = clamped;
-        dirtyTracker.mark(player.getUUID(), id);
-        persist(player);
+        commit(player);
         LOGGER.debug("{}Clamped {} of '{}' to {} (max {}).", CoreKeys.LOG_PREFIX, id,
                 player.getGameProfile().getName(), clamped, max);
         NeoForge.EVENT_BUS.post(new AttributeValueChangedEvent(player, id, before, clamped,

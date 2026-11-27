@@ -71,7 +71,7 @@ public final class PlayerAttributeContainer {
         return entries;
     }
 
-    public void writeBack(ServerPlayer player) {
+    public void commit(ServerPlayer player) {
         if (!supportedSchema) {
             if (!schemaWarned) {
                 schemaWarned = true;

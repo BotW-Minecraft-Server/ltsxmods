@@ -90,7 +90,7 @@ ltsxcore-1.21.1/src/main/java/link/botwmcs/core
 │  ├─ AttributeRegistryImpl.java         # 注册、namespace 校验、冻结、revision
 │  ├─ AttributeServiceImpl.java          # 编排：校验→变更→clamp→事件→标记 dirty
 │  ├─ PlayerAttributeContainer.java      # NBT 模型（schema_version，保留未知字段）
-│  ├─ AttributeFeature.java              # 生命周期接线 + regen tick + dirty 队列 + 冻结监听
+│  ├─ AttributeBootstrap.java             # 生命周期接线 + regen tick + dirty 队列 + 冻结监听（同 FizzyBootstrap 模式）
 │  ├─ AttributeNetworking.java           # CoreNetwork.registerPlayToClient
 │  ├─ AttributeSyncPayload.java          # 二进制 StreamCodec，服务端→客户端
 │  └─ client/AttributeClientAccess.java  # 反射加载的客户端缓存，供 HUD/UI 读取
@@ -98,7 +98,7 @@ ltsxcore-1.21.1/src/main/java/link/botwmcs/core
 
 接线修改（各 1–2 行）：
 
-- `LtsxCoreMod`：构造函数插入 `AttributeFeature.bootstrap(modBus, NeoForge.EVENT_BUS);`，位置在 `CoreNetwork.register(modBus)` 之后、`ModuleManager.discoverAndLoad(...)` 之前。
+- `LtsxCoreMod`：构造函数插入 `AttributeBootstrap.bootstrap(LOGGER, modBus);`（同 `FizzyBootstrap.bootstrap(LOGGER, modBus)` 签名），位置在 `CoreNetwork.register(modBus)` 之后、`ModuleManager.discoverAndLoad(...)` 之前。
 - `CoreCommands`：新增 attribute 菜单挂载。
 
 模块侧使用示例（logica 等，AT7）：
@@ -174,7 +174,7 @@ FizzyBootstrap.bootstrap(LOGGER, modBus);
 CoreConfig.init(modBus);
 CoreNetwork.register(modBus);
 CoreData.bootstrap();
-AttributeFeature.bootstrap(modBus, NeoForge.EVENT_BUS);   // 新增：必须在 ModuleManager 之前
+AttributeBootstrap.bootstrap(LOGGER, modBus);            // 新增：必须在 ModuleManager 之前
 CoreEvents.init(NeoForge.EVENT_BUS);
 CoreCommands.init(NeoForge.EVENT_BUS);
 ModuleManager.discoverAndLoad(...);                       // 模块在此期间 register(...)
@@ -226,7 +226,7 @@ ModuleManager.discoverAndLoad(...);                       // 模块在此期间 
 |---|---|---|
 | AT0 | API 契约：api/attribute 全部类型 + 事件类（纯契约，无实现） | 编译通过 |
 | AT1 | AttributeRegistryImpl + namespace 校验 + 冻结策略 + 原版门面（通用绑定 + hunger/xp_level/xp_points/air 特例绑定） | `/ltsx attribute` 对原版属性／饥饿／经验完成查改；修改器反复穿脱不叠加 |
-| AT2 | PlayerAttributeContainer 持久化 + AttributeFeature 生命周期（Clone/登录/登出/重生/换维度） | 死亡重生、重登、换维度后 LTSX 属性不丢不叠加 |
+| AT2 | PlayerAttributeContainer 持久化 + AttributeBootstrap 生命周期（Clone/登录/登出/重生/换维度） | 死亡重生、重登、换维度后 LTSX 属性不丢不叠加 |
 | AT3 | AttributeServiceImpl 全 API + 上限重算 + clamp + 事件 | 解锁／消耗／恢复／修正即时生效；事务式 tryConsume 失败退还 |
 | AT4 | regen tick + dirty 跟踪 | 挂机回蓝；阈值外不发包 |
 | AT5 | AttributeNetworking + payload + 客户端缓存 | 客户端缓存与服务端一致；hiddenUntilUnlocked 未解锁不下发 |

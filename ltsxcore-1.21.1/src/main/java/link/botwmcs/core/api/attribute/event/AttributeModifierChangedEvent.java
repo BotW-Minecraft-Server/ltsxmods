@@ -27,19 +27,19 @@ public class AttributeModifierChangedEvent extends Event {
         this.kind = java.util.Objects.requireNonNull(kind, "kind");
     }
 
-    public ServerPlayer player() {
+    public ServerPlayer getPlayer() {
         return player;
     }
 
-    public ResourceLocation attributeId() {
+    public ResourceLocation getAttributeId() {
         return attributeId;
     }
 
-    public AttributeModifier modifier() {
+    public AttributeModifier getModifier() {
         return modifier;
     }
 
-    public Kind kind() {
+    public Kind getKind() {
         return kind;
     }
 }
