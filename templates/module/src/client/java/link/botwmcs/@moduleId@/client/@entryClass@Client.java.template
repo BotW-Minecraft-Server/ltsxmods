@@ -1,0 +1,11 @@
+package link.botwmcs.@moduleId@.client;
+
+import link.botwmcs.@moduleId@.@entryClass@Mod;
+import net.fabricmc.api.ClientModInitializer;
+
+public final class @entryClass@Client implements ClientModInitializer {
+    @Override
+    public void onInitializeClient() {
+        @entryClass@Mod.LOGGER.info("Initializing {} client", @entryClass@Mod.MOD_ID);
+    }
+}

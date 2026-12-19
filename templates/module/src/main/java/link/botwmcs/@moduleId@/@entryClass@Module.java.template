@@ -1,0 +1,16 @@
+package link.botwmcs.@moduleId@;
+
+import link.botwmcs.ltsxcore.api.module.LtsxModule;
+import link.botwmcs.ltsxcore.api.module.ModuleRegistration;
+
+public final class @entryClass@Module implements LtsxModule {
+    @Override
+    public void register(ModuleRegistration registration) {
+        // 用 registration.permissions().register(node, description) 登记 ltsx.@moduleId@.<action> 节点。
+        // 用 lifecycle 返回的 ModuleCommands 声明路径。CommandPolicy.player(node) 只允许 LP 授权的玩家。
+        // playerAndConsole(node) 另允许本机控制台与 RCON。console() 只允许这两种控制台。
+        // 需要命令方块和数据包函数时，用 playerAndNative(node, PermissionLevel.GAMEMASTERS)。
+        // nativeOnly(level) 仅允许满足等级的非玩家来源。两种原生策略都包括满足等级的控制台。
+        registration.lifecycle(@entryClass@Runtime::new);
+    }
+}

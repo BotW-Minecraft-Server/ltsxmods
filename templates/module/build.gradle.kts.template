@@ -1,0 +1,3 @@
+// 根工程统一配置 Loom、分端源码、版本和 ltsxcore 依赖。
+// 添加其他模组依赖时，同步更新 src/main/resources/fabric.mod.json。
+description = "LTSX NEXT · @moduleId@"

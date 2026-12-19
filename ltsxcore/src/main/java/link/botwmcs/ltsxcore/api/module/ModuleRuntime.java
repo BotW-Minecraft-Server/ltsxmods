@@ -1,0 +1,24 @@
+package link.botwmcs.ltsxcore.api.module;
+
+import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
+
+import java.util.UUID;
+
+/** 核心为每个模块和每次开服签发的上下文，停止后不会重新生效。 */
+public interface ModuleRuntime {
+    /** 来自 Fabric 入口提供者的模组 ID。 */
+    String moduleId();
+
+    /** 同一轮开服的所有模块共享此标识。 */
+    UUID serverId();
+
+    /** 绑定本模块和本次开服的服务入口。只在 onStart 登记，在 onReady 绑定。 */
+    ServiceRegistry services();
+
+    /** 仅在本服运行期间查询已声明的节点，不能登记或授予权限。 */
+    LtsxPerm permissions();
+
+    /** 仅在所有模块完成 onReady 后到开始停服前为真。不能代替服务器线程检查。 */
+    boolean isRunning();
+}

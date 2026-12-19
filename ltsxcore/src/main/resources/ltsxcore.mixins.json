@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "link.botwmcs.ltsxcore.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "PlayerCommandMixin",
+    "CommandBlockMixin",
+    "ServerFunctionMixin"
+  ],
+  "server": [
+    "ConsoleCommandMixin",
+    "PlayerGameModeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

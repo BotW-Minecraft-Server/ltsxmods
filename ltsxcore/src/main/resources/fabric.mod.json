@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "ltsxcore",
+  "version": "${version}",
+  "name": "LTSX Core",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["link.botwmcs.ltsxcore.LtsxCore"],
+    "client": ["link.botwmcs.ltsxcore.client.LtsxCoreClient"]
+  },
+  "mixins": ["ltsxcore.mixins.json"],
+  "depends": {
+    "fabricloader": "=${loader_version}",
+    "minecraft": "=${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "=${fabric_api_version}"
+  },
+  "custom": {
+    "ltsxcore:luckperms": "${luckperms_version}"
+  }
+}

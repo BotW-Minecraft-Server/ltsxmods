@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "@moduleId@",
+  "version": "${version}",
+  "name": "@displayName@",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["link.botwmcs.@moduleId@.@entryClass@Mod"],
+    "ltsx:module": ["link.botwmcs.@moduleId@.@entryClass@Module"],
+    "client": ["link.botwmcs.@moduleId@.client.@entryClass@Client"]
+  },
+  "depends": {
+    "fabricloader": "=${loader_version}",
+    "minecraft": "=${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "=${fabric_api_version}",
+    "ltsxcore": "=${version}"
+  }
+}

@@ -1,12 +1,54 @@
 # LTSX NEXT
 
-LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Minecraft 游戏系统。开发分支为 `next`，开发线为 **26.1.x**，默认开发、构建和验收版本固定为 **Minecraft Java 版 26.1 · Fabric · Java 25**。当前仅有方案文档，尚无可运行的实现。
+LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Minecraft 游戏系统。开发分支为 `next`，开发线为 **26.1.x**，默认开发、构建和验收版本固定为 **Minecraft Java 版 26.1 · Fabric · Java 25**。
 
-核心模组 `ltsxcore` 统一接入 LuckPerms，协调模块生命周期，并通过 Management 管理本服状态、服务信息和指标。业务模块按玩法组织代码，方块、方块实体、加工规则和 Mixin 可由同一模块直接实现。客户端代码独立放在 `src/client/`。单人世界仅供内部调试。
+项目使用服务器域名 `link.botwmcs` 作为 Java 根包和 Gradle `group`。核心包名为 `link.botwmcs.ltsxcore`。新模块按 `link.botwmcs.<modId>` 生成包名，详见[模块开发说明](modules/README.md#创建模块)。
+
+**P0 已完成，[32 项验收全部通过](docs/LTSXCORE-P0-ACCEPTANCE.md)。** `ltsxcore` 可独立开服，已接入 Fabric 模块发现、逐服生命周期、[Service Registry](docs/LTSXCORE-P0.md#服务注册表)、失败回滚和[命令与权限](modules/README.md#声明命令与权限)。已在隔离工程通过[广播、跨模块调用与 Fabric Event 验收](docs/LTSXCORE-P0.md#广播与事件验证记录)。清理后的正式包已在同一存档上两次完成开服、联机与停服。
+
+**P0 只交付核心和开发工具。** 主工程允许零业务模块启动。下面出现的 Logica、Assistant 等名称用于说明未来用法。验证模块只在仓库外的独立工程中生成，主工程和发行包均无测试代码、测试依赖或临时入口。
+
+## 构建与运行
+
+使用 JDK 25，在根目录运行 Gradle Wrapper。Windows 下使用 `gradlew.bat`。如果用 IntelliJ IDEA，打开根目录并将 Gradle JVM 设为 JDK 25。
+
+| 命令 | 用途 |
+|---|---|
+| `./gradlew build` | 编译所有模组，核验平台制品、模组依赖与分端引用，装配正式组合 |
+| `./gradlew :distribution:assembleTest` | 将当前工程的同一批制品装配到独立目录，使用单独的发行 ID，不添加测试模块或依赖 |
+| `./gradlew runServer` | 在根目录的 `run/server/` 启动开发专服，加载核心、业务模块和服务端权限依赖 |
+| `./gradlew runClient` | 在根目录的 `run/client/` 启动配套开发客户端，加载核心和业务模块 |
+
+在两个终端分别启动专服和客户端，也可以在 IDEA 重新加载 Gradle 后使用根工程的 **Minecraft Server** 和 **Minecraft Client** 配置。首次启动专服按 Minecraft 提示处理 [EULA](https://www.minecraft.net/eula)。仅本机调试时在 `run/server/server.properties` 中设置 `server-ip=127.0.0.1`，客户端连接该文件中 `server-port` 指定的端口。停服时在专服控制台输入 `stop`。
+
+模块声明命令后，核心将它挂在 `/ltsx <modId>` 下。无命令时不挂空根。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `LtsxPerm` 登记和复核节点，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
+
+本机专服控制台和 RCON 共用控制台策略，来源分别记录。命令方块、命令方块矿车和数据包函数只可使用显式声明原生权限等级的命令。具体规则见[命令接入](docs/LTSXCORE-P0.md#命令接入)。示例命令只在[隔离工程](docs/LTSXCORE-P0.md#原生命令验证记录)中注册。
+
+根工程直接加载每个模组的 JAR，无需手动放到 `run/*/mods/`。本机世界、配置和日志保存在 `run/`，不提交 Git，`./gradlew clean` 会保留它们。
+
+正式和测试组合分别位于 `distribution/build/release/` 与 `distribution/build/test/`。将对应端目录中的 `mods/` 和 `ltsx-release.json` 一起部署到已安装 Minecraft 26.1 和 Fabric Loader 0.19.5 的干净实例中。两端必须来自同一组合。输出不包含游戏本体或启动器。Loom 开发运行使用独立的开发标识，不要向开发目录重复复制发行 JAR。
+
+## 创建业务模块
+
+```sh
+./gradlew createModule -Pmodule=logica -PmoduleName="Logica"
+./gradlew :modules:logica:build
+```
+
+第一条命令根据[模块模板](templates/module/)生成 `modules/logica/`。第二次 Gradle 调用会自动发现新工程，IDE 中重新加载 Gradle 即可。模块 ID 采用 2–64 个小写字母、数字或下划线，以字母开头。`-PmoduleName` 可省略。生成器拒绝覆盖已有目录。更多说明见[模块开发入口](modules/README.md)。
+
+模板保留 Fabric 的 `main` 和 `client`，并在 `ltsx:module` 入口登记运行对象工厂。每次开服都会创建一批新对象。所有模块完成 `onReady` 后，`ModuleRuntime.isRunning()` 才返回 `true`。正常停服时逆序执行 `onStopping` 和 `onStop`，启动失败时只逆序执行 `onStop`。参见[模块与生命周期接口](ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/module/)和[共享服务示例](modules/README.md#共享本服实例)。
+
+## 架构规划
+
+核心模组 `ltsxcore` 统一接入 LuckPerms，协调模块生命周期。**Service Registry 负责本服实例绑定，Management 统一提供服务清单、模块状态和监控指标。**
+
+业务模块按玩法组织代码，方块、方块实体、加工规则和 Mixin 可由同一模块直接实现。客户端代码独立放在 `src/client/`。单人世界仅供内部调试。
 
 **每个模组将自己的 `api/` 与实现打进同一个 JAR。** 核心和模块都可直接公开 Minecraft、Fabric 和已声明依赖的类型。例如 Logica 的热力查询可以直接接收 `ServerLevel` 和 `BlockPos`。使用其他模组的接口、事件或实现时，在 Gradle 和 `fabric.mod.json` 的 `depends` 中声明该模组。客户端专用接口放在 `client/api/`。
 
-业务模块自行创建和销毁实例。需要跨模块共享的对象在 `onStart` 登记到 **Service Registry**，消费方在 `onReady` 绑定后直接调用。模块直接用 **Fabric Event** 注册监听器，在提交成功后同步通知订阅者。多个模块需要相同的异常处理时，再提取无状态工具方法。LogicB 可以直接依赖 Create-Fly 制作接轴机器。使用 LTSX Create 的共用查询或加工事件时，再将它列为前置。
+业务模块自行创建和销毁实例。共享实例只在 `onStart` 通过 `runtime.services().register(...)` 登记一次，消费方在 `onReady` 通过 `require(...)` 绑定后直接调用。模块直接用 **Fabric Event** 注册监听器，在提交成功后同步通知订阅者。多个模块需要相同的异常处理时，再提取无状态工具方法。LogicB 可以直接依赖 Create-Fly 制作接轴机器。使用 LTSX Create 的共用查询或加工事件时，再将它列为前置。
 
 ## 设计与开发
 
@@ -19,18 +61,25 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 - [模块开发规范](docs/LTSX-NEXT.md#模块开发规范)
 - [原版机制与 Mixin](docs/LTSX-NEXT.md#原版机制与-mixin)
 - [多线程工作流程与 Scheduler](docs/LTSX-NEXT.md#多线程工作流程与-scheduler)
+- [Service Registry 与 Management 的边界](docs/LTSX-NEXT.md#服务与管理的边界)
 - [Management 统一管理](docs/LTSX-NEXT.md#management-统一管理)
+- [快照与指标新鲜度](docs/LTSX-NEXT.md#快照与指标新鲜度)
 - [公共基础设施的管理](docs/LTSX-NEXT.md#公共基础设施的管理)
 - [Grafana 与游戏内开发人员 GUI](docs/LTSX-NEXT.md#grafana-与游戏内开发人员-gui)
 
-## 第一阶段
+## 第一阶段规划
 
-`ltsxcore` 提供 **6 组公共 API**，涵盖模块与生命周期、Service Registry、Management、Permission、命令接入和配置。模块直接使用原生玩家、服务器、消息和 SLF4J 日志。命令参数交给 Brigadier，核心统一管理 `/ltsx` 路径和操作来源。
+`ltsxcore` 分两批交付 **6 组公共 API**。
 
-本机控制台或拥有 `ltsx.core.inspect` 的玩家可使用 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。四条命令从统一的管理快照读取数据。第一阶段的管理功能仅供查询，无需部署外部面板。
+- **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
+- **P1** 增加 Config 和 Management。模块通过 `runtime.management()` 上报自身健康与指标，即使没有共享服务也能接入。Management 从注册表取得服务类型、提供方和已绑定模块，查询不会返回服务实例。
 
-使用打包后的 Assistant、Probe 和测试方块验证原生类型、服务绑定、分端加载与会话失效。另测 Fabric Event 的生命周期、回调线程与异常隔离。玩家直接使用 Assistant 广播或通过 Probe 转调，均检查 `ltsx.assistant.broadcast`。机械动力单独验收，第一阶段无需安装 Create-Fly。
+P1 计划向本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家提供 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。四条命令从同一份只读快照读取数据。业务暂停不改变绑定关系，快照发布失败不影响模块调用。第一阶段的管理功能仅供查询，无需部署外部面板。
 
+在隔离工程中使用临时提供方、调用方和测试方块验证原生类型、服务绑定、分端加载与会话失效。另测 Fabric Event 的生命周期、回调线程与异常隔离。以广播为例，直接调用和跨模块转调均检查 `ltsx.assistant.broadcast`。机械动力单独验收，第一阶段无需安装 Create-Fly。
+
+- [ltsxcore P0 开发顺序、工程结构与四组 API 设计](docs/LTSXCORE-P0.md)
+- [P0 发行回归、32 项验收结果与清理记录](docs/LTSXCORE-P0-ACCEPTANCE.md)
 - [第一阶段 API 清单与取舍](docs/LTSX-NEXT.md#第一阶段-api-清单)
 - [权限与广播](docs/LTSX-NEXT.md#权限与广播)
 - [实施路线](docs/LTSX-NEXT.md#实施路线与验收)
@@ -40,4 +89,4 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 Scheduler、Storage 和 Networking 通过模块身份记录任务、存储操作与消息流量。模块主动上报热力、专精等业务指标。Prometheus 采集脱敏指标，Grafana 展示历史趋势。游戏内开发人员 GUI 通过服务器查询同一份快照。后续管理操作单独授权、校验和审计。
 
-先测量同步路径，再决定是否引入 `LtsxScheduler`。服务器线程采集快照，后台计算或执行 I/O，后续 tick 按预算校验和提交结果，再触发 Fabric Event。调度器与热力并行计算单独验收，第一阶段无需业务线程池。
+Storage 负责写入顺序、事务与恢复，阻塞式 I/O 由 `LtsxScheduler` 统一调度。计算任务先测量同步路径，再决定是否并行。服务器线程采集快照，后台计算或执行 I/O，后续 tick 按预算校验和提交结果，再触发 Fabric Event。调度器与热力并行计算单独验收，第一阶段无需业务线程池。

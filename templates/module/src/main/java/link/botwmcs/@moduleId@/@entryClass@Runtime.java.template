@@ -1,0 +1,35 @@
+package link.botwmcs.@moduleId@;
+
+import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
+import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
+import net.minecraft.server.MinecraftServer;
+
+/** 每次开服创建一个新对象。本服资源在 onStart 中取得，在 onStop 中释放。 */
+final class @entryClass@Runtime implements ModuleLifecycle {
+    // 跨模块调用原样传递 ActionContext。提交前在服务器线程用 runtime.permissions() 复核。
+    // 仅玩家操作用 check(action, node)，多来源操作用 checkPolicy(action, policy)。只有 allowed() 才执行。
+    // 固定命令方块的原始维度和坐标见 action.blockPosition()。不要从执行实体推断发起者或缓存授权。
+    private ModuleRuntime runtime;
+
+    @Override
+    public void onStart(MinecraftServer server, ModuleRuntime runtime) {
+        this.runtime = runtime;
+        // 在这里创建本服实例。只用 runtime.services().register(...) 登记需要共享的对象。
+    }
+
+    @Override
+    public void onReady() {
+        // 用 runtime.services().require(...) 绑定必需服务并保存返回的原对象。
+    }
+
+    @Override
+    public void onStopping() {
+        // 正常停服时停止对外调用，解除跨模块引用。
+    }
+
+    @Override
+    public void onStop() {
+        // 仅关闭自己创建的资源。启动失败时可能只完成了部分初始化，也不会调用 onStopping。
+        runtime = null;
+    }
+}
