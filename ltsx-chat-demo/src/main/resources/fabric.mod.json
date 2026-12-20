@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ltsxchatdemo",
+  "version": "0.1.0",
+  "name": "LTSX Chat Demo",
+  "environment": "client",
+  "entrypoints": { "client": ["link.botwmcs.ltsxcore.client.chat.ChatDemo"] },
+  "mixins": ["ltsxchatdemo.client.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

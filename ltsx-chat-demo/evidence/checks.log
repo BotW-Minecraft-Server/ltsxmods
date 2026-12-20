@@ -1,0 +1,145 @@
+[00:55:02] [Render thread/INFO] (LTSX-Checks) Step 0 input= suggestions=false page=CHAT scroll=0.0
+[00:55:02] [Render thread/INFO] (LTSX-Checks) Regular chat 180 px, background alpha 127
+[00:55:02] [Render thread/INFO] (LTSX-Checks) Window 854x480, framebuffer 1708x960, automatic GUI scale 4
+[00:55:02] [Render thread/INFO] (LTSX-Checks) Step 1 input= suggestions=false page=CHAT scroll=0.0
+[00:55:03] [Render thread/INFO] (LTSX-Checks) Step 2 input= suggestions=false page=CHAT scroll=0.0
+[00:55:03] [IO-Worker-8/INFO] (LTSX-Checks) Screenshot 已将截图保存为00a-white.png
+[00:55:03] [IO-Worker-4/INFO] (LTSX-Checks) Screenshot 已将截图保存为00b-fade.png
+[00:55:03] [Render thread/INFO] (LTSX-Checks) Step 3 input= suggestions=false page=CHAT scroll=0.0
+[00:55:03] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为00c-second.png
+[00:55:03] [Render thread/INFO] (LTSX-Checks) Step 4 input= suggestions=false page=CHAT scroll=0.0
+[00:55:04] [IO-Worker-3/INFO] (LTSX-Checks) Screenshot 已将截图保存为00d-third.png
+[00:55:04] [Render thread/INFO] (LTSX-Checks) Step 5 input= suggestions=false page=CHAT scroll=0.0
+[00:55:04] [Render thread/INFO] (LTSX-Checks) Chat bottom 200, tab hit area y=203..214, line height 9
+[00:55:04] [IO-Worker-6/INFO] (LTSX-Checks) Screenshot 已将截图保存为01-chat.png
+[00:55:05] [Render thread/INFO] (LTSX-Checks) Step 6 input= suggestions=false page=CHAT scroll=0.0
+[00:55:05] [Render thread/INFO] (LTSX-Checks) Step 7 input= suggestions=false page=CHAT scroll=63.0
+[00:55:05] [Render thread/INFO] (LTSX-Checks) Scroll frame 49.5 of 63.0 pixels
+[00:55:05] [IO-Worker-6/INFO] (LTSX-Checks) Screenshot 已将截图保存为07-scroll.png
+[00:55:05] [Render thread/INFO] (LTSX-Checks) Step 8 input= suggestions=false page=CHAT scroll=63.0
+[00:55:06] [Render thread/INFO] (LTSX-Checks) Step 9 input= suggestions=false page=CHAT scroll=0.0
+[00:55:07] [Render thread/INFO] (LTSX-Checks) Step 10 input= suggestions=false page=CHAT scroll=0.0
+[00:55:07] [Render thread/INFO] (LTSX-Checks) Step 11 input= suggestions=false page=CHAT scroll=0.0
+[00:55:08] [Render thread/INFO] (LTSX-Checks) Step 12 input= suggestions=false page=CHAT scroll=0.0
+[00:55:08] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为02-requests.png
+[00:55:09] [Render thread/INFO] (LTSX-Checks) Step 13 input= suggestions=false page=CHAT scroll=0.0
+[00:55:10] [Render thread/INFO] (LTSX-Checks) Step 14 input= suggestions=false page=CHAT scroll=63.0
+[00:55:10] [Render thread/INFO] (LTSX-Checks) Step 15 input=/lts suggestions=true page=CHAT scroll=0.0
+[00:55:10] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为03-prefix.png
+[00:55:11] [Render thread/INFO] (LTSX-Checks) Step 16 input=/lts suggestions=true page=CHAT scroll=0.0
+[00:55:12] [Render thread/INFO] (LTSX-Checks) Step 17 input=/ltsx suggestions=true page=CHAT scroll=0.0
+[00:55:12] [Render thread/INFO] (LTSX-Checks) Step 18 input=/ltsx  suggestions=true page=MANAGER scroll=0.0
+[00:55:12] [Render thread/INFO] (LTSX-Checks) Manager 17 + 163 = 180 px
+[00:55:12] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为04-commands.png
+[00:55:13] [Render thread/INFO] (LTSX-Checks) Step 19 input=/ltsx  suggestions=true page=MANAGER scroll=0.0
+[00:55:14] [Render thread/INFO] (LTSX-Checks) Step 20 input=/ltsx core metrics suggestions=false page=METRICS scroll=0.0
+[00:55:14] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为05-metrics.png
+[00:55:14] [Render thread/INFO] (LTSX-Checks) Step 21 input=/ltsx core metrics suggestions=false page=METRICS scroll=0.0
+[00:55:15] [Render thread/INFO] (LTSX-Checks) Step 22 input=/ltsx core metrics suggestions=false page=METRICS scroll=63.0
+[00:55:15] [IO-Worker-4/INFO] (LTSX-Checks) Screenshot 已将截图保存为06-full.png
+[00:55:16] [Render thread/INFO] (LTSX-Checks) Step 23 input=/ltsx core metrics suggestions=false page=METRICS scroll=72.0
+[00:55:17] [Render thread/INFO] (LTSX-Checks) Step 24 input=/ltsx core metrics suggestions=false page=METRICS scroll=72.0
+[00:55:17] [Render thread/INFO] (LTSX-Checks) Step 25 input=/ltsx core metrics suggestions=false page=METRICS scroll=72.0
+[00:55:18] [Render thread/INFO] (LTSX-Checks) Step 26 input= suggestions=false page=CHAT scroll=72.0
+[00:55:19] [Render thread/INFO] (LTSX-Checks) Step 27 input=/lts suggestions=true page=CHAT scroll=0.0
+[00:55:19] [Render thread/INFO] (LTSX-Checks) Step 28 input= suggestions=false page=CHAT scroll=0.0
+[00:55:20] [Render thread/INFO] (LTSX-Checks) Step 29 input=/ltsxabcdefg suggestions=false page=CHAT scroll=0.0
+[00:55:21] [Render thread/INFO] (LTSX-Checks) Step 30 input=/ltsxabcdefg core suggestions=false page=CHAT scroll=0.0
+[00:55:21] [Render thread/INFO] (LTSX-Checks) Step 31 input= suggestions=false page=CHAT scroll=0.0
+[00:55:22] [Render thread/INFO] (LTSX-Checks) Step 32 input= suggestions=false page=CHAT scroll=38.75
+[00:55:22] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为08-partial.png
+[00:55:23] [Render thread/INFO] (LTSX-Checks) Step 33 input= suggestions=false page=CHAT scroll=38.75
+[00:55:24] [Render thread/INFO] (LTSX-Checks) Step 34 input= suggestions=false page=CHAT scroll=38.75
+[00:55:24] [Render thread/INFO] (LTSX-Checks) Step 35 input= suggestions=false page=CHAT scroll=126.0
+[00:55:25] [Render thread/INFO] (LTSX-Checks) Step 36 input= suggestions=false page=CHAT scroll=0.0
+[00:55:26] [Render thread/INFO] (LTSX-Checks) Step 37 input= suggestions=false page=CHAT scroll=0.0
+[00:55:26] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为09-confirmed.png
+[00:55:26] [Render thread/INFO] (LTSX-Checks) Step 38 input= suggestions=false page=CHAT scroll=0.0
+[00:55:27] [Render thread/INFO] (LTSX-Checks) Step 39 input= suggestions=false page=CHAT scroll=84.5
+[00:55:27] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为10-clipped-panel.png
+[00:55:28] [Render thread/INFO] (LTSX-Checks) Step 40 input= suggestions=false page=CHAT scroll=84.5
+[00:55:28] [Render thread/INFO] (LTSX-Checks) Step 41 input= suggestions=false page=CHAT scroll=84.5
+[00:55:29] [Render thread/INFO] (LTSX-Checks) Step 42 input= suggestions=false page=CHAT scroll=0.0
+[00:55:29] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为11-declined.png
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Step 43 input= suggestions=false page=CHAT scroll=0.0
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00a-white row 0 = ffffffff
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00a-white row 1 = ffffffff
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00b-fade row 0 = ffffffa4
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00b-fade row 1 = ffd17676
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 01-chat row 0 = ffffff55
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 01-chat row 1 = ffaa0000
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Popup ff303030, trade ffb98f2c, scrollbar at x=333
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00c-second row 0 = ffffff55
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00c-second row 1 = ffffffff
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00d-third row 0 = ffffff55
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Pixel 00d-third row 1 = ffffffff
+[00:55:30] [Render thread/INFO] (LTSX-Checks) Submitted via vanilla Enter in local demo: 北站试车完成，信号正常。
+[00:55:30] [Server thread/INFO] (Minecraft) [Not Secure] <Player497> 北站试车完成，信号正常。
+[00:55:31] [Render thread/INFO] (LTSX-Checks) Step 44 HUD, messages=23
+[00:55:31] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为12-hud-chat.png
+[00:55:31] [Render thread/INFO] (LTSX-Checks) Step 45 HUD, messages=23
+[00:55:31] [Render thread/INFO] (LTSX-Checks) Submitted via vanilla Enter in local demo: /ltsx assistant requests
+[00:55:32] [Render thread/INFO] (LTSX-Checks) Step 46 HUD, messages=25
+[00:55:33] [Render thread/INFO] (LTSX-Checks) Step 47 HUD, messages=25
+[00:55:33] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为13-hud-requests.png
+[00:55:33] [Render thread/INFO] (LTSX-Checks) Step 48 HUD, messages=25
+[00:55:33] [Render thread/INFO] (LTSX-Checks) Submitted via vanilla Enter in local demo: 收到，我在站台等你。
+[00:55:33] [Server thread/INFO] (Minecraft) [Not Secure] <Player497> 收到，我在站台等你。
+[00:55:34] [Render thread/INFO] (LTSX-Checks) Step 49 HUD, messages=26
+[00:55:34] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为14-hud-reply.png
+[00:55:35] [Render thread/INFO] (LTSX-Checks) Step 50 HUD, messages=26
+[00:55:35] [Render thread/INFO] (LTSX-Checks) Step 51 input= suggestions=false page=CHAT scroll=0.0
+[00:55:36] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为15-reopened.png
+[00:55:36] [Render thread/INFO] (LTSX-Checks) Step 52 input= suggestions=false page=CHAT scroll=0.0
+[00:55:37] [Render thread/INFO] (LTSX-Checks) Step 53 HUD, messages=26
+[00:55:37] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为16-hud-answered.png
+[00:55:38] [Render thread/INFO] (LTSX-Checks) Step 54 HUD, messages=26
+[00:55:38] [Render thread/INFO] (LTSX-Checks) 13-hud-requests: both cards intact, player glyph pixels=4564
+[00:55:38] [Render thread/INFO] (LTSX-Checks) 14-hud-reply: both cards intact, player glyph pixels=4200
+[00:55:38] [Render thread/INFO] (LTSX-Checks) 16-hud-answered: both cards intact, player glyph pixels=4200
+[00:55:38] [Render thread/INFO] (LTSX-Checks) Submitted via vanilla Enter in local demo: /ltsx assistant alerts
+[00:55:39] [Render thread/INFO] (LTSX-Checks) Step 55 HUD, messages=29
+[00:55:39] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为18-hud-alerts.png
+[00:55:39] [Render thread/INFO] (LTSX-Checks) Step 56 HUD, messages=29
+[00:55:40] [Render thread/INFO] (LTSX-Checks) Step 57 input=我带着火把过来了。 suggestions=false page=CHAT scroll=0.0
+[00:55:40] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为23-typing.png
+[00:55:40] [Render thread/INFO] (LTSX-Checks) Step 58 input=我带着火把过来了。 suggestions=false page=CHAT scroll=0.0
+[00:55:40] [Render thread/INFO] (LTSX-Checks) Step 59 HUD, messages=29
+[00:55:40] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为24-hud-again.png
+[00:55:41] [Render thread/INFO] (LTSX-Checks) Step 60 HUD, messages=29
+[00:55:41] [Render thread/INFO] (LTSX-Checks) HUD -> typing -> HUD: three 9px bands, 4200 ordinary glyph pixels, 0 differing pixels
+[00:55:48] [Render thread/INFO] (LTSX-Checks) Step 61 HUD, messages=29
+[00:55:48] [IO-Worker-4/INFO] (LTSX-Checks) Screenshot 已将截图保存为17-hud-expired.png
+[00:55:49] [Render thread/INFO] (LTSX-Checks) Step 62 HUD, messages=29
+[00:55:50] [Render thread/INFO] (LTSX-Checks) Step 63 input= suggestions=false page=CHAT scroll=0.0
+[00:55:50] [Render thread/INFO] (LTSX-Checks) Step 64 input= suggestions=false page=CHAT scroll=0.0
+[00:55:50] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为19-system.png
+[00:55:51] [Render thread/INFO] (LTSX-Checks) Step 65 input= suggestions=false page=CHAT scroll=0.0
+[00:55:52] [Render thread/INFO] (LTSX-Checks) Step 66 input= suggestions=false page=CHAT scroll=0.0
+[00:55:52] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为20-distress.png
+[00:55:52] [Render thread/INFO] (LTSX-Checks) Step 67 input= suggestions=false page=CHAT scroll=0.0
+[00:55:53] [Render thread/INFO] (LTSX-Checks) Step 68 input= suggestions=false page=CHAT scroll=0.0
+[00:55:53] [Render thread/INFO] (LTSX-Checks) Submitted via vanilla Enter in local demo: /ltsx core status
+[00:55:54] [Render thread/INFO] (LTSX-Checks) Step 69 HUD, messages=30
+[00:55:54] [IO-Worker-4/INFO] (LTSX-Checks) Screenshot 已将截图保存为21-status.png
+[00:55:54] [Render thread/INFO] (LTSX-Checks) Step 70 HUD, messages=30
+[00:55:55] [Render thread/INFO] (LTSX-Checks) Step 71 input=/ltsx core status suggestions=false page=MANAGER scroll=0.0
+[00:55:55] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为22-manager.png
+[00:55:56] [Render thread/INFO] (LTSX-Checks) Step 72 input=/ltsx core status suggestions=false page=MANAGER scroll=0.0
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Step 73 input=/ltsx core status suggestions=false page=MANAGER scroll=0.0
+[00:55:57] [IO-Worker-1/INFO] (LTSX-Checks) Screenshot 已将截图保存为background-reference.png
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Step 74 input=/ltsx core status suggestions=false page=MANAGER scroll=0.0
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=27 matches 48/48 pixels
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=36 matches 48/48 pixels
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=37 matches 48/48 pixels
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=40 matches 48/48 pixels
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=200 matches 48/48 pixels
+[00:55:57] [Render thread/INFO] (LTSX-Checks) Shared alpha 0.5 at y=208 matches 48/48 pixels
+[00:55:58] [Render thread/INFO] (LTSX-Checks) Step 75 input= suggestions=false page=CHAT scroll=0.0
+[00:55:59] [Render thread/INFO] (LTSX-Checks) Step 76 input=/ltsx  suggestions=true page=MANAGER scroll=0.0
+[00:55:59] [Render thread/INFO] (LTSX-Checks) Step 77 input=/ltsx  suggestions=true page=MANAGER scroll=0.0
+[00:56:00] [Render thread/INFO] (LTSX-Checks) Step 78 input=/ltsx core metrics suggestions=false page=METRICS scroll=0.0
+[00:56:01] [Render thread/INFO] (LTSX-Checks) Step 79 input= suggestions=false page=CHAT scroll=0.0
+[00:56:01] [Render thread/INFO] (LTSX-Checks) Normal and manager heights agree at 90 and 20 px
+[00:56:01] [Render thread/INFO] (LTSX-Checks) Step 80 input= suggestions=false page=CHAT scroll=0.0
+[00:56:01] [Render thread/INFO] (LTSX-Checks) PASS — vanilla heights, shared opacity, cards, nine-pixel highlights and zero HUD/input displacement

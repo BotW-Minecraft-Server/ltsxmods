@@ -1,0 +1,16 @@
+version:4786
+guiScale:0
+lang:zh_cn
+onboardAccessibility:false
+tutorialStep:none
+graphicsPreset:"custom"
+renderDistance:7
+simulationDistance:5
+maxFps:60
+autoSuggestions:true
+chatVisibility:0
+chatWidth:1.0
+chatHeightFocused:1.0
+pauseOnLostFocus:false
+skipMultiplayerWarning:true
+inactivityFpsLimit:"afk"
