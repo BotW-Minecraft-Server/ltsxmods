@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.api.module;
 
+import link.botwmcs.ltsxcore.api.chat.ModuleChat;
 import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
@@ -30,6 +31,9 @@ public interface ModuleRuntime {
 
     /** 本服、本模块的健康与指标上报入口。无需登记共享服务。 */
     ModuleManagement management();
+
+    /** 本模块的定向聊天入口。onStart 声明卡片，运行期投递。 */
+    ModuleChat chat();
 
     /** 独立的只读查询。只接受当前服务器线程的有效操作，每次重新核验核心检查权限。 */
     SnapshotResult snapshot(ActionContext actor, SnapshotScope scope);

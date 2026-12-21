@@ -8,7 +8,10 @@
     "main": ["link.botwmcs.ltsxcore.LtsxCore"],
     "client": ["link.botwmcs.ltsxcore.client.LtsxCoreClient"]
   },
-  "mixins": ["ltsxcore.mixins.json"],
+  "mixins": [
+    "ltsxcore.mixins.json",
+    { "config": "ltsxcore.client.mixins.json", "environment": "client" }
+  ],
   "depends": {
     "fabricloader": "=${loader_version}",
     "minecraft": "=${minecraft_version}",

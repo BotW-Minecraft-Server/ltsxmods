@@ -2,6 +2,7 @@ package link.botwmcs.ltsxcore.module;
 
 import com.mojang.brigadier.CommandDispatcher;
 import link.botwmcs.ltsxcore.LtsxCore;
+import link.botwmcs.ltsxcore.chat.ServerChatSession;
 import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import net.fabricmc.loader.api.FabricLoader;
@@ -59,6 +60,13 @@ public final class ModuleManager {
         var session = sessions.get(server);
         var permissions = session == null ? null : session.permissions();
         if (permissions != null) callback.accept(permissions);
+    }
+
+    public void chat(MinecraftServer server, Consumer<ServerChatSession> callback) {
+        checkThread(server);
+        var session = sessions.get(server);
+        var chat = session == null ? null : session.chat();
+        if (chat != null) callback.accept(chat);
     }
 
     public void starting(MinecraftServer server) {

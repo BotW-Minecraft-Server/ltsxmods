@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "link.botwmcs.ltsxcore.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GuiMixin",
+    "MinecraftMixin",
+    "ChatComponentAccess",
+    "CommandSuggestionsMixin",
+    "SuggestionsListMixin",
+    "EditBoxMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

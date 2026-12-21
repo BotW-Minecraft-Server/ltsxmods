@@ -178,7 +178,12 @@ configure(fabricProjects) {
         }
     }
     dependencies {
-        if (modId != "ltsxcore") add("implementation", project(":ltsxcore"))
+        if (modId != "ltsxcore") {
+            add("implementation", project(":ltsxcore"))
+            // Loom splits client classes from the common project dependency.
+            add("clientImplementation", rootProject.project(":ltsxcore")
+                .extensions.getByType<SourceSetContainer>()["client"].output)
+        }
     }
     tasks.withType<JavaCompile>().configureEach {
         options.release.set(25)

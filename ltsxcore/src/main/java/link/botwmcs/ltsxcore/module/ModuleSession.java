@@ -1,6 +1,7 @@
 package link.botwmcs.ltsxcore.module;
 
 import link.botwmcs.ltsxcore.LtsxCore;
+import link.botwmcs.ltsxcore.api.chat.ModuleChat;
 import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
@@ -11,6 +12,7 @@ import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
+import link.botwmcs.ltsxcore.chat.ServerChatSession;
 import link.botwmcs.ltsxcore.config.ConfigManager;
 import link.botwmcs.ltsxcore.database.DatabaseManager;
 import link.botwmcs.ltsxcore.management.ManagementSession;
@@ -46,6 +48,7 @@ final class ModuleSession {
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
+    private ServerChatSession chat;
     private volatile Phase phase = Phase.CREATED;
 
     ModuleSession(List<ModuleDirectory.Metadata> inventory, Path configDir, Path sqliteLibrary) {
@@ -57,7 +60,7 @@ final class ModuleSession {
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
                            LtsxPerm permissions, ModuleConfig config, ModuleDatabase database,
-                           ModuleManagement management) implements ModuleRuntime {
+                           ModuleManagement management, ModuleChat chat) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
         @Override public SnapshotResult snapshot(ActionContext actor, SnapshotScope scope) {
@@ -73,6 +76,7 @@ final class ModuleSession {
     void start(MinecraftServer server, String releaseId, IntSupplier online, ModuleCatalog catalog) {
         if (phase != Phase.CREATED) throw new IllegalStateException("Already started: " + serverId);
         phase = Phase.STARTING;
+        chat = new ServerChatSession(server);
         String id = LtsxCore.MOD_ID;
         String step = "LuckPerms";
         try {
@@ -117,6 +121,7 @@ final class ModuleSession {
             step = "management.start";
             management.start();
             directory.running();
+            chat.start();
             phase = Phase.RUNNING;
         } catch (RuntimeException | Error cause) {
             phase = Phase.FAILED;
@@ -141,13 +146,14 @@ final class ModuleSession {
         services.onStart(id, registry ->
                 configs.onStart(id, config ->
                 database.onStart(id, db ->
-                management.onStart(id, reports -> {
+                management.onStart(id, reports ->
+                chat.onStart(id, messages -> {
                     var view = permissions.forModule(id);
-                    var context = new Context(id, this, registry, view, config, db, reports);
+                    var context = new Context(id, this, registry, view, config, db, reports, messages);
                     // 所有入口校验完成后再登记。onStart 中途失败仍需清理。
                     started.put(id, new RunningModule(instance, permissions, view));
                     instance.onStart(server, context);
-                }))));
+                })))));
     }
 
     private void readyModule(String id, ModuleLifecycle instance) {
@@ -212,8 +218,13 @@ final class ModuleSession {
         return phase == Phase.RUNNING ? permissions : null;
     }
 
+    ServerChatSession chat() {
+        return phase == Phase.RUNNING ? chat : null;
+    }
+
     void tick() {
         if (phase != Phase.RUNNING) return;
+        chat.tick();
         database.tick();
         snapshots.tick();
     }
@@ -221,6 +232,7 @@ final class ModuleSession {
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
+        chat.close();
         snapshots.close();
         management.close();
         directory.stopping();
@@ -248,6 +260,7 @@ final class ModuleSession {
     }
 
     private void closeModules(Throwable startupFailure) {
+        if (chat != null) chat.close();
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
         snapshots.close();
         management.close();

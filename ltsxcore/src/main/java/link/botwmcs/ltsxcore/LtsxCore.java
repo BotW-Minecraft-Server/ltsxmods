@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore;
 
+import link.botwmcs.ltsxcore.chat.ServerChatSession;
 import link.botwmcs.ltsxcore.connection.ReleaseHandshake;
 import link.botwmcs.ltsxcore.module.ModuleManager;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
@@ -39,6 +40,7 @@ public final class LtsxCore implements ModInitializer {
         releaseId = release.releaseId();
         LOGGER.info("LTSX NEXT {} initialized on {}", releaseId, loader.getEnvironmentType());
         ReleaseHandshake.register(releaseId);
+        ServerChatSession.register(modules);
         if (modules.hasCommands()) {
             CommandRegistrationCallback.EVENT.register(modules::registerCommands);
             // 26.1 重载时重建服务端命令树，但不会自动向已在线的玩家下发新树。
@@ -65,7 +67,10 @@ public final class LtsxCore implements ModInitializer {
                 modules.permissions(server, p -> p.join(listener)));
         // 断开事件可能来自 Netty。停服后 execute 可能就地执行，此时会话由停服流程清理。
         ServerPlayConnectionEvents.DISCONNECT.register((listener, server) -> server.execute(() -> {
-            if (!server.isStopped()) modules.permissions(server, p -> p.disconnect(listener));
+            if (!server.isStopped()) {
+                modules.permissions(server, p -> p.disconnect(listener));
+                modules.chat(server, chat -> chat.disconnect(listener));
+            }
         }));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             LOGGER.info("SERVER_STOPPING");
