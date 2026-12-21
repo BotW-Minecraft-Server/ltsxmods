@@ -27,7 +27,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 根工程直接加载每个模组的 JAR，无需手动放到 `run/*/mods/`。本机世界、配置和日志保存在 `run/`，不提交 Git，`./gradlew clean` 会保留它们。
 
-正式和测试组合分别位于 `distribution/build/release/` 与 `distribution/build/test/`。将对应端目录中的 `mods/` 和 `ltsx-release.json` 一起部署到已安装 Minecraft 26.1 和 Fabric Loader 0.19.5 的干净实例中。两端必须来自同一组合。输出不包含游戏本体或启动器。Loom 开发运行使用独立的开发标识，不要向开发目录重复复制发行 JAR。
+正式和测试组合分别位于 `distribution/build/release/` 与 `distribution/build/test/`。将对应端目录中的 `mods/` 和 `ltsx-release.json` 一起部署到已安装 Minecraft 26.1 和 Fabric Loader 0.19.5 的干净实例中。专服还要复制 `libraries/sqlite/`，在 `-jar` 前加入 `--enable-native-access=ALL-UNNAMED`。构建机与专服平台不同时，用 `-Psqlite_target=linux-x64` 等[目标参数](docs/LTSXCORE-P1.md#数据库平台与分端)选取专服运行库。两端必须来自同一组合。输出不包含游戏本体或启动器。Loom 开发运行使用独立的开发标识，不要向开发目录重复复制发行 JAR。
 
 ## 创建业务模块
 
@@ -69,10 +69,18 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 ## 第一阶段规划
 
-`ltsxcore` 分两批交付 **6 组公共 API**。
+`ltsxcore` 分两批交付 **9 组公共 API**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
-- **P1** 增加 Config 和 Management。模块通过 `runtime.management()` 上报自身健康与指标，即使没有共享服务也能接入。Management 从注册表取得服务类型、提供方和已绑定模块，查询不会返回服务实例。
+- **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)和[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录) 的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。下一步接入[四条核心查询命令](docs/LTSXCORE-P1.md#四条管理查询)。
+
+模块在自己的 `onStart` 调用 `runtime.config().request("main", AssistantConfig.class, AssistantConfig::new)`。核心管理 `config/ltsx/<modId>/main.json`，同一个文件可以包含开关、范围、区间、枚举、列表和嵌套分类。运行期只读内存，完整示例见[配置类与模块接入](docs/LTSXCORE-P1.md#模块接入示例)。
+
+P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。核心负责文件、连接、事务和迁移。无表请求时只生成核心配置，不开库或启动数据库线程。
+
+服务端模块通过 [runtime.chat()](modules/README.md#服务端聊天投递) 向指定玩家发送和更新消息、处理卡片点击。客户端模块通过 [LtsxChat.get()](modules/README.md#添加与修改消息) 添加原版组件、富文本或[交互卡片](modules/README.md#交互卡片)，用句柄原位更新。聊天装饰沿用原版 `ChatType`。普通聊天输入 `&` 可选择格式码，输入框上方实时预览富文本。模块可[注册聊天补全](modules/README.md#注册聊天补全)和[复用滑动动画](modules/README.md#复用滑动动画)。`/` 命令补全沿用原版。
+
+模块通过 [registration.networking() 和 runtime.networking()](modules/README.md#网络通信) 声明消息、绑定接收器并收发。发行握手和聊天已经接入，客户端与专服需要同步升级。流量快照按模块和方向统计压缩前载荷，保留[直发基线](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)。
 
 P1 计划向本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家提供 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。四条命令从同一份只读快照读取数据。业务暂停不改变绑定关系，快照发布失败不影响模块调用。第一阶段的管理功能仅供查询，无需部署外部面板。
 
@@ -80,13 +88,15 @@ P1 计划向本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家提供
 
 - [ltsxcore P0 开发顺序、工程结构与四组 API 设计](docs/LTSXCORE-P0.md)
 - [P0 发行回归、32 项验收结果与清理记录](docs/LTSXCORE-P0-ACCEPTANCE.md)
+- [P1 开发方案与 86 项验收计划](docs/LTSXCORE-P1.md) · [数据库专项验收](docs/LTSXCORE-P1.md#database-api-专项验收)
 - [第一阶段 API 清单与取舍](docs/LTSX-NEXT.md#第一阶段-api-清单)
 - [权限与广播](docs/LTSX-NEXT.md#权限与广播)
 - [实施路线](docs/LTSX-NEXT.md#实施路线与验收)
 - [第一阶段验收标准](docs/LTSX-NEXT.md#第一阶段验收标准)
+- [Networking 模块指南](modules/README.md#网络通信) · [网络专项验收](docs/LTSXCORE-P1.md#networking-专项验收) · [DCC 独立待办](docs/TODO-DCC.md)
 
 ## 后续统一管理与监控
 
 Scheduler、Storage 和 Networking 通过模块身份记录任务、存储操作与消息流量。模块主动上报热力、专精等业务指标。Prometheus 采集脱敏指标，Grafana 展示历史趋势。游戏内开发人员 GUI 通过服务器查询同一份快照。后续管理操作单独授权、校验和审计。
 
-Storage 负责写入顺序、事务与恢复，阻塞式 I/O 由 `LtsxScheduler` 统一调度。计算任务先测量同步路径，再决定是否并行。服务器线程采集快照，后台计算或执行 I/O，后续 tick 按预算校验和提交结果，再触发 Fabric Event。调度器与热力并行计算单独验收，第一阶段无需业务线程池。
+P1 为 SQLite 提供专用执行队列。后续 Storage 基于 Database API 处理业务写入合并与恢复，按需接入 `LtsxScheduler` 的 I/O 调度。计算任务先测量同步路径，再决定是否并行。服务器线程采集快照，后台计算或执行 I/O，后续 tick 按预算校验和提交结果，再触发 Fabric Event。调度器与热力并行计算单独验收，第一阶段无需业务线程池。

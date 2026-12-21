@@ -22,6 +22,287 @@
 | `src/client/java/link/botwmcs/logica/client/LogicaClient.java` | Fabric `client` 入口。渲染和界面留在本源码集 |
 | `src/main/resources/fabric.mod.json` | 定义入口、模组身份和运行前置。版本由根工程处理资源时填入 |
 
+## 网络通信
+
+在 [公共侧](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/networking/) 声明 Play 消息。以下给 Logica 增加一对请求和应答，回传整数用于识别本次请求。Configuration 阶段由核心核对发行与必要协议，业务模块无需自己握手。
+
+```java
+package link.botwmcs.logica;
+
+import link.botwmcs.ltsxcore.api.networking.*;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.Identifier;
+import static link.botwmcs.ltsxcore.api.networking.NetworkMessage.Direction.*;
+
+public final class Messages {
+    public static final NetworkMessage<Integer> REQUEST = new NetworkMessage<>(
+            Identifier.fromNamespaceAndPath("logica", "request"), C2S, 1,
+            new NetworkLimits(4, 8), ByteBufCodecs.INT);
+    public static final NetworkMessage<Integer> REPLY = new NetworkMessage<>(
+            Identifier.fromNamespaceAndPath("logica", "reply"), S2C, 1,
+            new NetworkLimits(4, 8), ByteBufCodecs.INT);
+}
+```
+
+在 `LogicaModule.register(registration)` 里声明一次，命名空间必须和入口所属模组一致。每条消息按方向和 ID 唯一。两端使用相同定义，运行时复用原声明对象。修改编码、解释或字段顺序时增加消息版本号。摘要覆盖方向、ID、版本与限额，无法自动识别 codec 内部实现变更。
+
+```java
+registration.networking().register(Messages.REQUEST);
+registration.networking().register(Messages.REPLY);
+registration.lifecycle(LogicaRuntime::new);
+```
+
+在本服 `LogicaRuntime.onStart(server, runtime)` 里为每个 C2S 消息绑定一个接收器。服务器按实际连接认人。受保护操作应提前登记权限节点，在提交前用 `runtime.permissions().check(context.action(), node)` 复核。同步转调传递原始 `action()`。不要保存发起者、玩家或缓冲区供异步使用。
+
+```java
+var network = runtime.networking();
+network.receive(Messages.REQUEST, (context, requestId) -> {
+    var result = network.send(context.player(), Messages.REPLY, requestId);
+    // SENT 仅表示已交给本地连接。失败时按业务规则决定如何处理。
+});
+```
+
+在 `src/client` 的 `LogicaClient.onInitializeClient()` 导入 [LtsxClientNetworking](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/networking/LtsxClientNetworking.java) 和 `link.botwmcs.logica.Messages`，为每个 S2C 消息登记一个处理器。不要在公共类中引用客户端类型。
+
+```java
+LtsxClientNetworking.receive(Messages.REPLY, (session, requestId) -> {
+    // 在客户端线程核对当前界面、会话和请求 ID 后更新显示。
+});
+```
+
+玩家点击时在客户端线程执行 `LtsxClientNetworking.current().ifPresent(session -> session.send(Messages.REQUEST, 7))`。断线或重新配置后旧会话失效。服务端也可使用 `NetworkTarget.selected(players)`、`all(server)`、`level(level)`、`around(level, center, radius)`、`tracking(entity)` 或 `tracking(level, chunkPos)`。在服务器线程选取并立即投递，批量发送返回每个玩家 UUID 对应的结果。
+
+| 约束 | 行为 |
+|---|---|
+| 发送 | 仅在运行期、所属线程使用已声明方向。结果为 `SENT`、`NOT_RUNNING`、`DISCONNECTED`、`UNSUPPORTED`、`RATE_LIMITED` 或 `INVALID_CONTENT`。方向错误、越权或错误线程属于编程错误 |
+| 编解码 | `NetworkLimits(maxBytes, perWindow)` 限制编码字节与每连接每 20 服务器 tick 的尝试数。C2S 最多 32,767 B，S2C 最多 1 MiB。集合、字符串和嵌套内容还要自行限制。解码必须消费完全部字节 |
+| 预算 | 每连接每 20 tick 上行 1 MiB、下行 8 MiB，单通道最多 4,096 次。Netty 待交付上限为 1,024 条、8 MiB。非法超长帧或待交付超额可中断连接 |
+| 统计 | 查看 `METRICS` 中本模块的 `network.play.c2s.logica:request.messages` 等。直接调用 Fabric 的原生包不自动计入。详情见 [P1 网络专项验收](../docs/LTSXCORE-P1.md#networking-专项验收) |
+
+## 服务端聊天投递
+
+模块在 `src/main` 通过 [ModuleChat](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/chat/ModuleChat.java) 向一名在线玩家发送可修改的消息。使用 `ltsx:module` 入口，在本次开服的 `onStart` 取得 `runtime.chat()`。等所有模块就绪后，在所属服务器线程投递。
+
+```java
+chat.sendMessage(player, Component.literal("欢迎回来"));
+chat.sendMessage(player, ChatType.bind(ChatType.CHAT, sender),
+        LtsxChatFormatting.parse("&4&i&6&n任务完成"));
+
+var result = chat.sendCard(player, Cards.TASK, "已收集 3/5");
+if (result instanceof ChatSendResult.Sent sent) {
+    SentChatHandle handle = sent.handle();
+    // 在本次连接的后续业务回调中调用
+    handle.replaceCard(Cards.TASK, "已收集 4/5");
+}
+```
+
+`Sent` 表示已交给网络层。可把句柄保存在本服的任务实例里，用 `replace` 切换为组件或富文本、`replaceCard` 更新整个卡片、`remove` 删除。用 `status()` 观察客户端回执。发送失败会返回 `ChatSendResult.Failure`，分为未运行、已断线、通道不可用、限流和内容错误。不可直接保存 `ServerPlayer` 等待后续操作。
+
+### 定义能交互的卡片
+
+**公共侧** 在模块命名空间内定义状态与操作类型。示例用受限字符串传状态，布尔值表示是否展开详情。只需展示时可使用两个参数的 `create(id, dataCodec)` 和 `chat.registerCard(definition)`。卡片标识选择数据和渲染器，聊天装饰仍使用原版 `ChatType.Bound`。
+
+```java
+public final class Cards {
+    public static final ChatCardDefinition<String, Boolean> TASK = ChatCardDefinition.create(
+            Identifier.fromNamespaceAndPath("logica", "task"),
+            ByteBufCodecs.stringUtf8(80), ByteBufCodecs.BOOL);
+}
+```
+
+**服务端** 在模块生命周期对象中用 `onAction` 一次登记交互卡片和处理器。使用方从 `link.botwmcs.ltsxcore.api.chat` 导入类型。
+
+```java
+private ModuleChat chat;
+
+@Override
+public void onStart(MinecraftServer server, ModuleRuntime runtime) {
+    chat = runtime.chat();
+    chat.onAction(Cards.TASK, (context, expand) -> {
+        if (expand) {
+            context.handle().replace(Component.literal("收集苹果 · " + context.data()));
+        } else {
+            context.handle().remove();
+        }
+    });
+}
+```
+
+`context.player()` 是当前连接的真实玩家，`context.data()` 来自服务端已发送的状态快照。操作参数来自客户端。涉及奖励、交易等操作时，模块还需复核当前任务、权限与幂等条件，提交成功后再更新显示。每个版本的操作只分发一次，允许重试时应主动发送新版本。客户端状态和回执均不能作为业务授权或支付凭据。
+
+**客户端** 在模块的 `onInitializeClient()` 中调用 `LtsxChatCards.register(Cards.TASK, ProgressCard::new)`，只在 `src/client` 引用 `link.botwmcs.ltsxcore.client.api.chat`。同一标识只注册一次。工厂每次根据完整数据构造新卡片。
+
+```java
+final class ProgressCard extends CardChatLine {
+    private final String progress;
+
+    ProgressCard(String progress) {
+        this.progress = progress;
+    }
+
+    @Override public Component content() {
+        return Component.literal(progress);
+    }
+
+    @Override protected int getHeight(ChatLayoutContext context) {
+        return 18;
+    }
+
+    @Override protected void renderCard(ChatRenderContext c) {
+        c.graphics().fill(0, 0, c.width(), c.height(), c.tint(0xFF19344A));
+        c.text().accept(5, 5, content().getVisualOrderText());
+    }
+
+    @Override public boolean mouseClicked(ChatClickContext c) {
+        return c.event().button() == 0 && c.sendAction(Cards.TASK, true);
+    }
+}
+```
+
+### 消息归属与有效期
+
+| 入口 | 逻辑行归属 `ChatLineHandle.moduleId()` | 原版来源与行为 |
+| --- | --- | --- |
+| MC 原版接收 | `ltsxcore` | 保留玩家、服务端系统或客户端系统来源、签名与标签。通过 `LtsxChat.RECEIVED` 通知，不重新发包 |
+| 本地 `LtsxChat` | 默认 `ltsxcore`，可用 `addLine("logica", line)` 标注 | 客户端系统消息。标注只供展示 |
+| 服务端 `runtime.chat()` | 来自该运行时所属模块 | 服务端系统消息，按原版可见性过滤。仅这一路有跨端 ID 和操作能力 |
+
+- 归属跟随逻辑行，替换显示不会改变归属。客户端用 `messageId()` 区分跨端消息，用 `revision()` 读取已应用版本。普通本地 ID 不用于网络。服务端只接受当前连接、当前版本的回执和操作。
+- 新增及重写后为 `PENDING`。客户端报告已加入历史后为 `DISPLAYED`，不代表玩家已阅读。过滤或渲染失败为 `REJECTED`。主动删除为 `REMOVED`，清空、淘汰与超时为 `EXPIRED`，断线与停服为 `DISCONNECTED`。终态不可重写，重新登录后由业务自行决定是否另发。
+- 每连接最多保有 100 条，等待回执 600 tick，确认后保有 12,000 tick，按 20 tick 清理。每 20 tick 允许 64 次投递或重写尝试、16 次操作请求和 256 次回执。正文不超过 64 KiB，富文本不超过 256 个片段，单张卡片状态不超过 32 KiB，操作不超过 1 KiB。模块的 StreamCodec 也应约束嵌套数据、字符串和集合大小。
+
+## 客户端聊天
+
+[公共侧富文本](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/chat/)位于 `link.botwmcs.ltsxcore.api.chat`。模块可直接构造原版 `Component` 或带背景的 `LtsxChatText`。消息行、卡片、句柄和交互回调位于 [`link.botwmcs.ltsxcore.client.api.chat`](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/)，仅在模块的 `src/client` 使用。原先引用 `client.gui.components.chat` 的模块将消息行相关导入切换到 `client.api.chat`。
+
+### 添加与修改消息
+
+进入游戏后，在客户端线程用 [LtsxChat.get()](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/LtsxChat.java) 取得聊天栏。示例中的 `player` 为当前客户端玩家。
+
+```java
+var chat = LtsxChat.get();
+var label = LtsxChatText.builder()
+        .background(ChatFormatting.DARK_RED).color(0xFFAA00).underlined()
+        .append(Component.literal("提示")).reset().append(" 请稍候").build();
+var handle = chat.addMessage(label);
+handle.replace(Component.literal("处理完成"));
+
+var type = ChatType.bind(ChatType.CHAT, player);
+var message = chat.addMessage(type, Component.literal("你好"));
+message.replace(ComponentChatLine.of(type, LtsxChatFormatting.parse("你好，&6世界&r (已修改)")));
+```
+
+- `addMessage` 接受 `Component` 或 `LtsxChatText`。省略类型时直接显示给定内容。需要原版装饰时传入当前会话的 `ChatType.Bound`，例如 `ChatType.CHAT`、`ChatType.SAY_COMMAND`，带目标的类型可用 `withTargetName`。已经装饰过的组件直接传入即可。
+- `addLine` 接受带点击处理的 `ComponentChatLine`、`CardChatLine` 或模块自己的 `ChatLine` 实现。所有本地新增内容以客户端系统消息接受可见性过滤，原版类型只决定展示格式。API 不向服务器发送文字、签名或卡片。需要原版组件时在公共侧调用 `label.toComponent()` 或 `label.toComponent(type)`，扩展背景仅在 LTSX 布局中显示。
+- [ChatLineHandle](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/ChatLineHandle.java) 支持 `current()`、`replace`、`update`、`remove()` 和 `invalidateLayout()`。替换整条内容时保留 ID、位置和初始时间。`chat.scrollTo(handle.id())` 定位消息，`chat.scrollToBottom()` 返回底部。被过滤拒绝或已清空、删除、淘汰、断线的句柄失效，写入返回 `false`。
+- 在客户端入口向 `LtsxChat.RECEIVED` 订阅一次，即可取得通过过滤的原版 `GuiMessage` 和对应句柄。模块可用 `handle.replace(new TaskCard())` 把自己识别的消息换成卡片。原始消息只读，不能仅凭玩家输入的文字执行受保护操作。本地新增与替换不会再次触发事件。
+
+### 交互卡片
+
+在 `src/client` 引入 `link.botwmcs.ltsxcore.client.api.chat.*` 和 `net.minecraft.network.chat.Component`。下面的卡片用 `LtsxChat.get().addLine(new TaskCard())` 添加，点击“详情”后原位切换为文字。
+
+```java
+final class TaskCard extends CardChatLine {
+    @Override
+    public Component content() {
+        return Component.literal("任务进度 3/5");
+    }
+
+    @Override
+    protected int getHeight(ChatLayoutContext context) {
+        return 22;
+    }
+
+    @Override
+    protected void renderCard(ChatRenderContext c) {
+        int right = Math.min(c.width(), 156);
+        c.graphics().fill(0, 0, right, 22, c.tint(0xFF19344A));
+        c.text().accept(5, 7, content().getVisualOrderText());
+        c.graphics().fill(right - 34, 3, right - 3, 19, c.tint(0xFF28765F));
+        c.text().accept(right - 29, 7, Component.literal("详情").getVisualOrderText());
+    }
+
+    @Override
+    public boolean mouseClicked(ChatClickContext c) {
+        int right = Math.min(c.width(), 156);
+        if (c.event().button() != 0 || c.x() < right - 34 || c.x() >= right - 3
+                || c.y() < 3 || c.y() >= 19) return false;
+        return c.handle().replace(Component.literal("还需要收集 2 个苹果"));
+    }
+}
+```
+
+`content()` 可为过滤器提供文字摘要。绘制和点击坐标以卡片左上角为原点。`text()` 已应用文字透明度，图形颜色用 `tint` 跟随 HUD 淡出。绘制对象仅在当前回调有效。高度改变后调用句柄的 `invalidateLayout()`，替换时自动重排。原版控件与文字事件优先处理点击。客户端点击只表示操作意图，实际业务由所属模块在服务端复核。
+
+### 输入与富文本预览
+
+普通聊天里输入 `&` 后，用方向键选择、Tab 确认，或直接点击。Esc 关闭列表，Tab 可重新调出。关闭自动建议时使用 Tab。选择 `&#` 后继续输入六位十六进制数字，提示中的下划线不会写进正文。`&4&i&6&n文字&r` 显示深红底、金色下划线文字，随后重置。`&&` 显示单个 `&`。输入或粘贴的 `§` 会在普通聊天中转成 `&`。
+
+输入框保留源码。预览从输入框上沿滑出，移除有效格式后缩回。纯黑底和聊天单行等宽等高，跟随聊天缩放和行距，聊天记录保留原版背景透明度。关闭聊天颜色会同时关闭格式码候选、高亮和预览。命令沿用原版逻辑。发送和历史记录保留格式码，接收端只自动解析可识别的普通玩家正文。需要在其他编辑器同步显示时，可用 `LtsxChatFormatting.parseInput(source)` 取得解析结果和源码范围，`visibleOffset(cursor)` 将源码中的 UTF-16 光标位置换算成可见文字偏移。
+
+### 注册聊天补全
+
+[公共补全接口](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/chat/)和[客户端注册与图标](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/)都随 `ltsxcore.jar` 交付。模块在 Gradle 和 `fabric.mod.json` 的 `depends` 中直接声明 `ltsxcore`。工程模板已包含这项依赖。
+
+**在 `src/main` 定义匹配规则。** 以下示例让 Logica 在消息开头匹配 `!`，在当前词开头匹配 `:`。两个提供者也可以分属不同模块。
+
+```java
+package link.botwmcs.logica;
+
+import java.util.List;
+import link.botwmcs.ltsxcore.api.chat.ChatCandidate;
+import link.botwmcs.ltsxcore.api.chat.ChatSuggestionProvider;
+import net.minecraft.network.chat.Component;
+
+public final class LogicaSuggestions {
+    public static final ChatSuggestionProvider COMMANDS = input -> {
+        String prefix = input.beforeCursor();
+        if (!prefix.startsWith("!")) return List.of();
+        if (prefix.equals("!home ")) return List.of(new ChatCandidate(input.cursor(), "spawn"));
+        return List.of("!help", "!home").stream()
+                .filter(command -> command.startsWith(prefix))
+                .map(command -> new ChatCandidate(0, command))
+                .toList();
+    };
+
+    public static final ChatSuggestionProvider EMOJI = input -> {
+        String word = input.word();
+        if (!word.startsWith(":")) return List.of();
+        int start = input.wordStart();
+        return List.of(
+                new ChatCandidate(start, "❤", Component.literal(":heart:"), Component.literal("插入爱心")),
+                new ChatCandidate(start, "👋", Component.literal(":wave:"), Component.literal("插入挥手表情"))
+        ).stream().filter(item -> item.label().getString().startsWith(word)).toList();
+    };
+}
+```
+
+**在 `src/client` 的 `LogicaClient.onInitializeClient()` 登记一次。** 引入 `link.botwmcs.logica.LogicaSuggestions` 和 `link.botwmcs.ltsxcore.client.api.chat.LtsxChatSuggestions`。内置 `&` 候选走相同的注册入口。
+
+```java
+LtsxChatSuggestions.register(LogicaSuggestions.COMMANDS);
+LtsxChatSuggestions.register(LogicaSuggestions.EMOJI, (item, graphics, font, x, y) ->
+        graphics.text(font, item.replacement(), x + 4, y, 0xFFFF4444));
+```
+
+- `ChatSuggestionContext` 提供完整源码 `text()`、光标左侧文本 `beforeCursor()`、当前词 `word()` 与起点 `wordStart()`。`canCompleteFormatting()` 仅表示此处能否补全格式前缀。
+- `ChatCandidate(start, replacement)` 替换 `[start, cursor)`，位置使用 Java 字符串的 UTF-16 下标。传 `cursor` 可在光标处插入。标签、悬停说明和 20 × 9 像素图标只用于展示。上例在“你好 :wa”后按 Tab 得到“你好 👋”。
+- 多个提供者命中时取离光标最近的起点，同范围按注册顺序合并，相同替换文本保留第一项。越界、拆开代理对、超长、无变化或会把消息改成 `/` 命令的候选会被忽略。无候选时保留原版玩家名补全。
+- 只查询允许发送的普通消息。原版 `/` 命令和非空选区不触发。关闭聊天颜色只停用内置格式化功能。沿用原版自动建议设置、Tab 和鼠标操作。Core 只填写输入框，`!` 命令的解释、授权和执行由业务模块负责。
+- 提供者和图标回调在客户端进程内有效，勿捕获单次会话对象。提供者在客户端线程同步读取本地数据，勿记录或上传未发送的文本。候选组件交出后只读，绘制对象仅在当前帧的回调中使用。
+
+### 复用滑动动画
+
+每个控件持有一个 [SlideAnimate](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/gui/utils/animations/SlideAnimate.java)。构造参数为展开、收起的毫秒数，每帧调用一次 `update` 得到 0 到 1 的可见比例。方向改变时从当前位置反向移动，`clear()` 立即复位。使用自定义时钟时可传入 `update(open, nowMillis)`。
+
+```java
+private final SlideAnimate slide = new SlideAnimate(150, 110);
+
+private float slideTop(float bottom, float height, boolean open) {
+    return bottom - height * slide.update(open);
+}
+```
+
 ## 接入生命周期
 
 参考[核心接口](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/module/)和[生成模板](../templates/module/src/main/java/link/botwmcs/@moduleId@/)。入口只在进程初始化时声明一次工厂。工厂每次返回新的运行对象。不要把服务器、玩家或管理器放进静态字段。仅注册原生内容的模块可省略 `ltsx:module` 及其声明类和运行类。
