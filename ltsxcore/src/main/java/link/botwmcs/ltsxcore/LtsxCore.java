@@ -35,7 +35,7 @@ public final class LtsxCore implements ModInitializer {
         if (loader.getEnvironmentType() == EnvType.SERVER) {
             ReleaseManifest.requireVersion(loader, "luckperms", expected);
         }
-        var modules = new ModuleManager(loader, release.moduleEntrypoints(), release.modVersions());
+        var modules = new ModuleManager(loader, release.moduleEntrypoints(), release.modVersions(), release.library());
         releaseId = release.releaseId();
         LOGGER.info("LTSX NEXT {} initialized on {}", releaseId, loader.getEnvironmentType());
         ReleaseHandshake.register(releaseId);
@@ -60,6 +60,7 @@ public final class LtsxCore implements ModInitializer {
             modules.starting(server);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(modules::started);
+        ServerTickEvents.END_SERVER_TICK.register(modules::tick);
         ServerPlayConnectionEvents.JOIN.register((listener, sender, server) ->
                 modules.permissions(server, p -> p.join(listener)));
         // 断开事件可能来自 Netty。停服后 execute 可能就地执行，此时会话由停服流程清理。

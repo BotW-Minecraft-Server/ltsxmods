@@ -2,11 +2,13 @@ package link.botwmcs.ltsxcore.module;
 
 import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
+import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 import link.botwmcs.ltsxcore.config.ConfigManager;
+import link.botwmcs.ltsxcore.database.DatabaseManager;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import link.botwmcs.ltsxcore.service.ServiceTable;
 import net.minecraft.server.MinecraftServer;
@@ -20,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** 一次开服的启动和清理顺序。仅服务器线程写入，旧上下文始终指向原来的开服。 */
 final class ModuleSession {
@@ -30,18 +33,21 @@ final class ModuleSession {
     private final UUID serverId = UUID.randomUUID();
     private final ServiceTable services = new ServiceTable(serverId);
     private final ConfigManager configs;
+    private final DatabaseManager database;
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
     private volatile Phase phase = Phase.CREATED;
 
-    ModuleSession(List<ModuleDirectory.Metadata> inventory, Path configDir) {
+    ModuleSession(List<ModuleDirectory.Metadata> inventory, Path configDir, Path sqliteLibrary) {
         directory = new ModuleDirectory(inventory);
         configs = new ConfigManager(serverId, configDir);
+        database = new DatabaseManager(serverId, configDir, sqliteLibrary, inventory.stream().collect(
+                Collectors.toUnmodifiableMap(ModuleDirectory.Metadata::id, ModuleDirectory.Metadata::dependencies)));
     }
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
-                           LtsxPerm permissions, ModuleConfig config) implements ModuleRuntime {
+                           LtsxPerm permissions, ModuleConfig config, ModuleDatabase database) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
     }
@@ -53,6 +59,8 @@ final class ModuleSession {
         String step = "LuckPerms";
         try {
             permissions = new PermissionSession(server, catalog.permissions().keySet(), catalog.hasCommands());
+            step = "coreConfig";
+            configs.onStart(LtsxCore.MOD_ID, database::configure);
             var owners = new IdentityHashMap<ModuleLifecycle, String>();
             for (var module : catalog.modules()) {
                 id = module.id();
@@ -68,8 +76,8 @@ final class ModuleSession {
                     // 在进入回调前登记清理责任，包括只完成部分初始化的对象。
                     var view = permissions.forModule(module.id());
                     started.put(module.id(), new RunningModule(instance, permissions, view));
-                    configs.onStart(module.id(), config ->
-                            instance.onStart(server, new Context(module.id(), this, registry, view, config)));
+                    configs.onStart(module.id(), config -> database.onStart(module.id(), db ->
+                            instance.onStart(server, new Context(module.id(), this, registry, view, config, db))));
                 });
                 directory.started(id, System.nanoTime() - before);
             }
@@ -79,7 +87,8 @@ final class ModuleSession {
             for (var module : started.entrySet()) {
                 id = module.getKey();
                 long before = System.nanoTime();
-                services.onReady(id, () -> configs.onReady(module.getKey(), module.getValue().instance()::onReady));
+                services.onReady(id, () -> configs.onReady(module.getKey(), () ->
+                        database.onReady(module.getKey(), module.getValue().instance()::onReady)));
                 directory.ready(id, System.nanoTime() - before);
             }
             id = LtsxCore.MOD_ID;
@@ -89,6 +98,8 @@ final class ModuleSession {
             permissions.start();
             step = "configs.start";
             configs.start();
+            step = "database.start";
+            database.start();
             directory.running();
             phase = Phase.RUNNING;
         } catch (RuntimeException | Error cause) {
@@ -154,14 +165,20 @@ final class ModuleSession {
         return phase == Phase.RUNNING ? permissions : null;
     }
 
+    void tick() {
+        if (phase == Phase.RUNNING) database.tick();
+    }
+
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
         directory.stopping();
+        database.stopping();
         closePermissions();
         for (var module : started.reversed().entrySet()) {
             try {
-                configs.onStopping(module.getKey(), module.getValue().instance()::onStopping);
+                configs.onStopping(module.getKey(), () ->
+                        database.onStopping(module.getKey(), module.getValue().instance()::onStopping));
             } catch (RuntimeException | Error error) {
                 LOGGER.error("Server {}: {}.onStopping failed", serverId, module.getKey(), error);
             }
@@ -183,6 +200,7 @@ final class ModuleSession {
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
         directory.stopping();
         closePermissions();
+        database.close();
         configs.close();
         services.clear();
         while (!started.isEmpty()) {

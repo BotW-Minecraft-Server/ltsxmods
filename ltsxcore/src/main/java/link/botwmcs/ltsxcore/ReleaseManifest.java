@@ -15,14 +15,55 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Only top-level distribution JARs have their own file on disk. */
-record ReleaseManifest(String releaseId, String side, String minecraft, String loader, List<Mod> mods) {
+record ReleaseManifest(String releaseId, String side, String minecraft, String loader, List<Mod> mods, SqliteRuntime sqlite) {
     record Mod(String id, String version, String file, String sha256, String moduleEntrypoint) {}
     record Verified(String releaseId, Optional<Map<String, String>> moduleEntrypoints,
-                    Map<String, String> modVersions) {}
+                    Map<String, String> modVersions, Path library) {}
+
+    record SqliteRuntime(String version, String platform, String file, String sha256) {
+        static SqliteRuntime expected() {
+            String os = System.getProperty("os.name");
+            String arch = switch (System.getProperty("os.arch")) {
+                case "amd64", "x86_64" -> "x64";
+                case "aarch64", "arm64" -> "arm64";
+                default -> throw new IllegalStateException("Unsupported SQLite architecture");
+            };
+            String system = os.startsWith("Mac") ? "osx" : os.startsWith("Windows") ? "win" :
+                    os.startsWith("Linux") ? "linux" : "unsupported";
+            String target = system + "-" + arch;
+            String name = switch (system) {
+                case "osx" -> "libe_sqlite3.dylib";
+                case "linux" -> "libe_sqlite3.so";
+                case "win" -> "e_sqlite3.dll";
+                default -> throw new IllegalStateException("Unsupported SQLite platform");
+            };
+            var pins = new Properties();
+            try (var in = ReleaseManifest.class.getResourceAsStream("/ltsx-sqlite.properties")) {
+                pins.load(in);
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+            if (!pins.containsKey(target)) throw new IllegalStateException("Unsupported SQLite platform " + target);
+            return new SqliteRuntime(pins.getProperty("version"), target, "libraries/sqlite/" + name, pins.getProperty(target));
+        }
+
+        Path verify(Path directory) {
+            var path = directory.resolve(Path.of(file).getFileName()).toAbsolutePath();
+            try {
+                if (Files.isSymbolicLink(path) || !Files.isRegularFile(path) || !digest(path).equals(sha256)) {
+                    throw new IllegalStateException("Missing or modified SQLite runtime for " + platform);
+                }
+            } catch (IOException error) {
+                throw new IllegalStateException("Unreadable SQLite runtime");
+            }
+            return path;
+        }
+    }
 
     static Verified load(FabricLoader fabric) {
         Path game = fabric.getGameDir();
@@ -31,7 +72,9 @@ record ReleaseManifest(String releaseId, String side, String minecraft, String l
             // No deployment manifest in a Loom workspace. A deployed empty set is still enforced.
             var version = fabric.getModContainer(LtsxCore.MOD_ID).orElseThrow()
                     .getMetadata().getVersion().getFriendlyString();
-            return new Verified("dev-" + version, Optional.empty(), Map.of());
+            var library = fabric.getEnvironmentType() == net.fabricmc.api.EnvType.SERVER
+                    ? SqliteRuntime.expected().verify(Path.of(System.getProperty("ltsxcore.sqliteDir"))) : null;
+            return new Verified("dev-" + version, Optional.empty(), Map.of(), library);
         }
 
         try (var reader = Files.newBufferedReader(file)) {
@@ -44,10 +87,20 @@ record ReleaseManifest(String releaseId, String side, String minecraft, String l
             var entrypoints = manifest.mods.stream().filter(mod -> mod.moduleEntrypoint != null)
                     .collect(Collectors.toUnmodifiableMap(Mod::id, Mod::moduleEntrypoint));
             var versions = manifest.mods.stream().collect(Collectors.toUnmodifiableMap(Mod::id, Mod::version));
-            return new Verified(manifest.releaseId, Optional.of(entrypoints), versions);
+            Path library = manifest.verifySqlite(game);
+            return new Verified(manifest.releaseId, Optional.of(entrypoints), versions, library);
         } catch (IOException failure) {
             throw new UncheckedIOException("Cannot verify LTSX release " + file, failure);
         }
+    }
+
+    Path verifySqlite(Path game) {
+        if (side.equals("client")) {
+            if (sqlite != null) throw new IllegalStateException("SQLite runtime in client manifest");
+            return null;
+        }
+        if (!SqliteRuntime.expected().equals(sqlite)) throw new IllegalStateException("Unexpected SQLite runtime metadata");
+        return sqlite.verify(game.resolve("libraries/sqlite"));
     }
 
     static void requireVersion(FabricLoader fabric, String id, String expected) {

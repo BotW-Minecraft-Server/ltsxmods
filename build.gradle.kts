@@ -1,6 +1,8 @@
 import net.fabricmc.loom.api.LoomGradleExtensionAPI
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("net.fabricmc.fabric-loom") version "1.18.4"
@@ -23,7 +25,34 @@ allprojects {
 }
 
 val platformMods = configurations.create("platformMods") { isTransitive = false }
+val sqlitePackage = configurations.create("sqlitePackage") { isTransitive = false }
+val sqlitePins = Properties().apply {
+    file("ltsxcore/src/main/resources/ltsx-sqlite.properties").inputStream().use { load(it) }
+}
+val sqliteVersion = sqlitePins.getProperty("version")
+val os = when {
+    System.getProperty("os.name").startsWith("Mac") -> "osx"
+    System.getProperty("os.name").startsWith("Windows") -> "win"
+    else -> "linux"
+}
+val arch = when (val cpu = System.getProperty("os.arch")) {
+    "amd64", "x86_64" -> "x64"
+    "aarch64", "arm64" -> "arm64"
+    else -> cpu
+}
+val sqliteTarget = providers.gradleProperty("sqlite_target").getOrElse("$os-$arch")
+require(sqliteTarget != "version" && sqlitePins.containsKey(sqliteTarget)) { "Unsupported SQLite target: $sqliteTarget" }
+val sqliteDir = layout.buildDirectory.dir("sqlite/$sqliteTarget")
 repositories {
+    exclusiveContent {
+        forRepository {
+            ivy("https://api.nuget.org/v3-flatcontainer/") {
+                patternLayout { artifact("[artifact]/[revision]/[artifact].[revision].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup("ltsx.nuget") }
+    }
     exclusiveContent {
         forRepository {
             ivy("https://cdn.modrinth.com/data/Vebnzrzj/versions/") {
@@ -35,9 +64,34 @@ repositories {
     }
 }
 dependencies {
+    add(sqlitePackage.name, "ltsx.nuget:sourcegear.sqlite3:$sqliteVersion@nupkg")
     add(platformMods.name, "net.fabricmc.fabric-api:fabric-api:$fabric")
     add(platformMods.name, "net.fabricmc.fabric-api:fabric-permission-api-v1:$permission")
     add(platformMods.name, "ltsx.modrinth:LuckPerms-Fabric-$lp:$lpFile@jar")
+}
+
+val stageSqlite = tasks.register("stageSqlite") {
+    group = "distribution"
+    inputs.files(sqlitePackage)
+    inputs.properties(sqlitePins.stringPropertyNames().associateWith { sqlitePins.getProperty(it) })
+    val packageHash = project.property("sqlite_package_sha256").toString()
+    inputs.property("packageHash", packageHash)
+    inputs.property("platform", sqliteTarget)
+    outputs.dir(sqliteDir)
+    doLast {
+        fun hash(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+        val pinned = sqlitePins.getProperty(sqliteTarget) ?: error("Unsupported SQLite target: $sqliteTarget")
+        val archive = sqlitePackage.singleFile
+        check(hash(archive.readBytes()) == packageHash) { "SQLite archive digest mismatch" }
+        ZipFile(archive).use { zip ->
+            val entry = zip.entries().asSequence().single { it.name.startsWith("runtimes/$sqliteTarget/native/") }
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            check(hash(bytes) == pinned) { "SQLite library digest mismatch" }
+            val dest = sqliteDir.get().asFile.apply { mkdirs() }
+            dest.resolve(entry.name.substringAfterLast('/')).writeBytes(bytes)
+            zip.getInputStream(zip.getEntry("LICENSE.txt")).use { dest.resolve("LICENSE.txt").writeBytes(it.readBytes()) }
+        }
+    }
 }
 
 val expectedHashes = mapOf(
@@ -163,7 +217,9 @@ loom {
         }
         named("server") {
             task {
-                dependsOn(stagePlatform)
+                systemProperty("ltsxcore.sqliteDir", sqliteDir.get().asFile.absolutePath)
+                jvmArgs("--enable-native-access=ALL-UNNAMED")
+                dependsOn(stagePlatform, stageSqlite)
                 classpath(serverMods)
                 standardInput = System.`in`
             }
@@ -171,7 +227,7 @@ loom {
     }
 }
 tasks.check {
-    dependsOn(verifyPlatform, fabricProjects.map { it.tasks.named("check") }, ":distribution:check")
+    dependsOn(verifyPlatform, stageSqlite, fabricProjects.map { it.tasks.named("check") }, ":distribution:check")
 }
 tasks.assemble { dependsOn(":distribution:assembleRelease") }
 

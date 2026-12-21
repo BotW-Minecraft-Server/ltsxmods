@@ -3,6 +3,7 @@ import groovy.json.JsonSlurper
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.jar.JarFile
+import java.util.Properties
 import javax.lang.model.SourceVersion
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.Opcodes
@@ -23,6 +24,10 @@ val mods = rootProject.subprojects.filter { it.path == ":ltsxcore" || it.path.st
 val builtJars = files(mods.map { it.tasks.named<Jar>("jar").flatMap { task -> task.archiveFile } })
 val platform = rootProject.tasks.named<Sync>("stagePlatform")
 val platformDir = rootProject.layout.buildDirectory.dir("platform")
+val sqlite = rootProject.tasks.named("stageSqlite")
+val pins = Properties().apply {
+    rootProject.file("ltsxcore/src/main/resources/ltsx-sqlite.properties").inputStream().use { load(it) }
+}
 val serverOnly = setOf("luckperms", "fabric-permission-api-v1")
 
 fun sha256(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
@@ -196,13 +201,14 @@ tasks.check { dependsOn(checkMods) }
 fun assembleDistribution(kind: String) = tasks.register<Sync>("assemble${kind.replaceFirstChar { it.uppercaseChar() }}") {
     group = "distribution"
     description = "Assemble matching Fabric client and server mod sets ($kind)"
-    dependsOn(checkMods, platform)
+    dependsOn(checkMods, platform, sqlite)
     inputs.property("minecraft", mc)
     inputs.property("loader", loader)
     val destination = layout.buildDirectory.dir(kind)
     into(destination)
     duplicatesStrategy = DuplicatesStrategy.FAIL
     into("server/mods") { from(builtJars, platformDir) }
+    into("server/libraries/sqlite") { from(sqlite) }
     into("client/mods") {
         from(builtJars, platformDir)
         exclude("LuckPerms-Fabric-*.jar", "fabric-permission-api-v1-*.jar")
@@ -225,7 +231,12 @@ fun assembleDistribution(kind: String) = tasks.register<Sync>("assemble${kind.re
             "Incomplete or duplicate mod IDs: $ids"
         }
         // One identity for the pair, including the server-only dependencies.
-        val releaseId = sha256(JsonOutput.toJson(listOf(kind, mc, loader, records)).toByteArray())
+        val library = output.resolve("server/libraries/sqlite").listFiles()!!.single { it.name != "LICENSE.txt" }
+        val hash = sha256(library.readBytes())
+        val target = pins.stringPropertyNames().single { pins.getProperty(it) == hash }
+        val native = linkedMapOf("version" to pins.getProperty("version"), "platform" to target,
+            "file" to "libraries/sqlite/${library.name}", "sha256" to hash)
+        val releaseId = sha256(JsonOutput.toJson(listOf(kind, mc, loader, records, native)).toByteArray())
         for (side in listOf("client", "server")) {
             val selected = records.filter { side == "server" || it["id"] !in serverOnly }
             val dir = output.resolve(side)
@@ -237,6 +248,7 @@ fun assembleDistribution(kind: String) = tasks.register<Sync>("assemble${kind.re
             }
             val manifest = linkedMapOf("releaseId" to releaseId, "side" to side,
                 "minecraft" to mc, "loader" to loader, "mods" to selected)
+            if (side == "server") manifest["sqlite"] = native
             dir.resolve("ltsx-release.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n")
         }
         logger.lifecycle("LTSX $kind $releaseId -> $output")

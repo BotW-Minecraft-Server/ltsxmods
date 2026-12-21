@@ -1,6 +1,7 @@
 package link.botwmcs.ltsxcore.api.module;
 
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
+import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 
@@ -19,6 +20,9 @@ public interface ModuleRuntime {
 
     /** 本模块的配置入口。模块只声明内容，核心管理实例和文件。 */
     ModuleConfig config();
+
+    /** 声明和绑定本服共享库的表，运行期异步提交业务数据。 */
+    ModuleDatabase database();
 
     /** 仅在本服运行期间查询已声明的节点，不能登记或授予权限。 */
     LtsxPerm permissions();

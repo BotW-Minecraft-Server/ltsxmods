@@ -10,6 +10,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -20,11 +21,13 @@ import java.util.function.Consumer;
 /** Fabric 平台回调的接入点。索引按服务器对象身份区分，不在索引锁内执行模块代码。 */
 public final class ModuleManager {
     private final ModuleCatalog catalog;
+    private final Path sqliteLibrary;
     private final List<ModuleDirectory.Metadata> inventory;
     private final Map<MinecraftServer, ModuleSession> sessions = Collections.synchronizedMap(new IdentityHashMap<>());
 
     public ModuleManager(FabricLoader loader, Optional<Map<String, String>> expectedEntrypoints,
-                         Map<String, String> modVersions) {
+                         Map<String, String> modVersions, Path sqliteLibrary) {
+        this.sqliteLibrary = sqliteLibrary;
         catalog = ModuleCatalog.discover(loader, expectedEntrypoints);
         inventory = catalog.inventory(loader, modVersions);
         LoggerFactory.getLogger("ltsxcore/module").info("LTSX module declarations frozen: {}",
@@ -59,7 +62,7 @@ public final class ModuleManager {
 
     public void starting(MinecraftServer server) {
         checkThread(server);
-        var session = new ModuleSession(inventory, FabricLoader.getInstance().getConfigDir());
+        var session = new ModuleSession(inventory, FabricLoader.getInstance().getConfigDir(), sqliteLibrary);
         if (sessions.putIfAbsent(server, session) != null) {
             throw new IllegalStateException("Duplicate SERVER_STARTING");
         }
@@ -75,6 +78,12 @@ public final class ModuleManager {
             if (session.failed()) sessions.remove(server, session);
             throw failure;
         }
+    }
+
+    public void tick(MinecraftServer server) {
+        checkThread(server);
+        var session = sessions.get(server);
+        if (session != null) session.tick();
     }
 
     public void stopping(MinecraftServer server) {
