@@ -6,6 +6,7 @@ import link.botwmcs.ltsxcore.api.chat.LtsxChatFormatting;
 import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
 import link.botwmcs.ltsxcore.client.gui.components.chat.ChatInputPreview;
 import link.botwmcs.ltsxcore.client.gui.utils.animations.SlideAnimate;
+import link.botwmcs.ltsxcore.client.mixin.EditBoxAccess;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.CommandSuggestions;
@@ -70,10 +71,16 @@ public final class LtsxChatScreen extends ChatScreen {
                 preview != null && preview.parsed().canComplete(lastCursor)));
     }
 
+    private boolean hasSelection() {
+        // Backspace calls the edit responder before moving the selection anchor into the shortened text.
+        // Compare positions directly so getHighlighted() never slices with the old anchor.
+        return input.getCursorPosition() != ((EditBoxAccess) input).ltsxcore$getHighlightPos();
+    }
+
     private int completionCursor() {
         int cursor = input.getCursorPosition();
         String text = input.getValue();
-        if (cursor == 0 || text.isBlank() || text.stripLeading().startsWith("/") || !input.getHighlighted().isEmpty()
+        if (cursor == 0 || text.isBlank() || text.stripLeading().startsWith("/") || hasSelection()
                 || (cursor < text.length() && Character.isLowSurrogate(text.charAt(cursor)))) return -1;
         return cursor;
     }
@@ -145,7 +152,7 @@ public final class LtsxChatScreen extends ChatScreen {
         }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         if (visible && reveal > 0) drawPreview(graphics, reveal);
-        if (preview == null || suggestions.isVisible() || isDraft || !input.getHighlighted().isEmpty()) return;
+        if (preview == null || suggestions.isVisible() || isDraft || hasSelection()) return;
         int cursor = input.getCursorPosition();
         String digits = preview.parsed().partialRgb(cursor);
         if (digits == null) return;

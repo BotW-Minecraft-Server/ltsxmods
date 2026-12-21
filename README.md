@@ -19,7 +19,11 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 | `./gradlew runServer` | 在根目录的 `run/server/` 启动开发专服，加载核心、业务模块和服务端权限依赖 |
 | `./gradlew runClient` | 在根目录的 `run/client/` 启动配套开发客户端，加载核心和业务模块 |
 
-在两个终端分别启动专服和客户端，也可以在 IDEA 重新加载 Gradle 后使用根工程的 **Minecraft Server** 和 **Minecraft Client** 配置。首次启动专服按 Minecraft 提示处理 [EULA](https://www.minecraft.net/eula)。仅本机调试时在 `run/server/server.properties` 中设置 `server-ip=127.0.0.1`，客户端连接该文件中 `server-port` 指定的端口。停服时在专服控制台输入 `stop`。
+在 IDEA 重新加载 Gradle 后，运行 **Both Start** 即可同时启动专服和客户端任务。客户端从 `run/server/server.properties` 读取地址和端口，等专服开始监听后自动进服，最多等待两分钟。也可以用 **Minecraft Server** 和 **Minecraft Client** 分别启动两端。
+
+`runClient` 和 **Both Start** 都使用固定的开发玩家名 `Hwei`。本机离线专服会为这个名字生成稳定的 UUID。需要测试核心查询时，进服后在专服控制台执行 `lp user Hwei permission set ltsx.core.inspect true`，再在游戏中输入 `/ltsx core status`。
+
+首次启动专服按 Minecraft 提示处理 [EULA](https://www.minecraft.net/eula)。仅本机调试时在 `run/server/server.properties` 中设置 `server-ip=127.0.0.1`。停服时在专服控制台输入 `stop`。
 
 核心默认提供 `/ltsx core`，模块声明的命令挂在 `/ltsx <modId>` 下。当前来源没有可用子命令时隐藏相应前缀。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `LtsxPerm` 登记和复核节点，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
 

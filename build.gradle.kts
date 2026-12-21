@@ -1,7 +1,10 @@
 import net.fabricmc.loom.api.LoomGradleExtensionAPI
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 plugins {
@@ -211,6 +214,35 @@ val modJars = fabricProjects.map { it.tasks.named<Jar>("jar").flatMap { jar -> j
 val serverMods = files(stagePlatform).asFileTree.matching {
     include("LuckPerms-Fabric-*.jar", "fabric-permission-api-v1-*.jar")
 }
+
+fun waitForDevServer(propertiesFile: File): String {
+    val settings = Properties()
+    if (propertiesFile.isFile) propertiesFile.reader().use { settings.load(it) }
+    val host = when (val ip = settings.getProperty("server-ip", "").trim().removeSurrounding("[", "]")) {
+        "", "0.0.0.0" -> "127.0.0.1"
+        "::" -> "::1"
+        else -> ip
+    }
+    val port = settings.getProperty("server-port", "25565").trim().toInt()
+    val address = InetSocketAddress(host, port)
+    val target = if (':' in host) "[$host]:$port" else "$host:$port"
+
+    // IDEA 并行启动两个任务，等专服开始监听后再让客户端快速加入。
+    logger.lifecycle("等待 Minecraft 专服 $target …")
+    val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
+    while (true) {
+        try {
+            Socket().use { it.connect(address, 1000) }
+            return target
+        } catch (e: java.io.IOException) {
+            if (System.nanoTime() >= deadline) {
+                throw GradleException("等待 $target 超时，请检查 Minecraft Server 控制台。", e)
+            }
+            Thread.sleep(250)
+        }
+    }
+}
+
 loom {
     runs {
         configureEach {
@@ -229,8 +261,30 @@ loom {
                 standardInput = System.`in`
             }
         }
+        val devClient = named("client") {
+            programArguments.addAll("--username", "Hwei")
+        }
+        create("clientAutoJoin") {
+            inherit(devClient.get())
+            displayName.set("Minecraft Client (Auto Join)")
+            runDirectory.set(layout.projectDirectory.dir("run/client"))
+            val serverProperties = layout.projectDirectory.file("run/server/server.properties").asFile
+            task {
+                doFirst { args("--quickPlayMultiplayer", waitForDevServer(serverProperties)) }
+            }
+        }
     }
 }
+
+// IDEA 会忽略尚未加载的子配置，因此等 Loom 生成两端配置后再创建复合配置。
+tasks.named("ideaSyncTask") {
+    val template = layout.projectDirectory.file("gradle/Both_Start.xml").asFile
+    val config = layout.projectDirectory.file(".idea/runConfigurations/Both_Start.xml").asFile
+    inputs.file(template)
+    outputs.file(config)
+    doLast { if (!config.exists()) template.copyTo(config) }
+}
+
 tasks.check {
     dependsOn(verifyPlatform, stageSqlite, fabricProjects.map { it.tasks.named("check") }, ":distribution:check")
 }

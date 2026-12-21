@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Both Start" type="CompoundRunConfigurationType">
+    <toRun name="Minecraft Client (Auto Join)" type="GradleRunConfiguration" />
+    <toRun name="Minecraft Server" type="GradleRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>
