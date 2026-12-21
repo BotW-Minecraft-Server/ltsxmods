@@ -59,7 +59,8 @@ public final class ModuleManager {
 
     public void starting(MinecraftServer server) {
         checkThread(server);
-        if (sessions.putIfAbsent(server, new ModuleSession(inventory)) != null) {
+        var session = new ModuleSession(inventory, FabricLoader.getInstance().getConfigDir());
+        if (sessions.putIfAbsent(server, session) != null) {
             throw new IllegalStateException("Duplicate SERVER_STARTING");
         }
     }

@@ -1,16 +1,19 @@
 package link.botwmcs.ltsxcore.module;
 
 import link.botwmcs.ltsxcore.LtsxCore;
+import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
+import link.botwmcs.ltsxcore.config.ConfigManager;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import link.botwmcs.ltsxcore.service.ServiceTable;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -26,17 +29,19 @@ final class ModuleSession {
 
     private final UUID serverId = UUID.randomUUID();
     private final ServiceTable services = new ServiceTable(serverId);
+    private final ConfigManager configs;
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
     private volatile Phase phase = Phase.CREATED;
 
-    ModuleSession(List<ModuleDirectory.Metadata> inventory) {
+    ModuleSession(List<ModuleDirectory.Metadata> inventory, Path configDir) {
         directory = new ModuleDirectory(inventory);
+        configs = new ConfigManager(serverId, configDir);
     }
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
-                           LtsxPerm permissions) implements ModuleRuntime {
+                           LtsxPerm permissions, ModuleConfig config) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
     }
@@ -63,7 +68,8 @@ final class ModuleSession {
                     // 在进入回调前登记清理责任，包括只完成部分初始化的对象。
                     var view = permissions.forModule(module.id());
                     started.put(module.id(), new RunningModule(instance, permissions, view));
-                    instance.onStart(server, new Context(module.id(), this, registry, view));
+                    configs.onStart(module.id(), config ->
+                            instance.onStart(server, new Context(module.id(), this, registry, view, config)));
                 });
                 directory.started(id, System.nanoTime() - before);
             }
@@ -73,7 +79,7 @@ final class ModuleSession {
             for (var module : started.entrySet()) {
                 id = module.getKey();
                 long before = System.nanoTime();
-                services.onReady(id, module.getValue().instance()::onReady);
+                services.onReady(id, () -> configs.onReady(module.getKey(), module.getValue().instance()::onReady));
                 directory.ready(id, System.nanoTime() - before);
             }
             id = LtsxCore.MOD_ID;
@@ -81,6 +87,8 @@ final class ModuleSession {
             services.finishStartup();
             step = "permissions.start";
             permissions.start();
+            step = "configs.start";
+            configs.start();
             directory.running();
             phase = Phase.RUNNING;
         } catch (RuntimeException | Error cause) {
@@ -153,7 +161,7 @@ final class ModuleSession {
         closePermissions();
         for (var module : started.reversed().entrySet()) {
             try {
-                module.getValue().instance().onStopping();
+                configs.onStopping(module.getKey(), module.getValue().instance()::onStopping);
             } catch (RuntimeException | Error error) {
                 LOGGER.error("Server {}: {}.onStopping failed", serverId, module.getKey(), error);
             }
@@ -175,6 +183,7 @@ final class ModuleSession {
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
         directory.stopping();
         closePermissions();
+        configs.close();
         services.clear();
         while (!started.isEmpty()) {
             var module = started.pollLastEntry();

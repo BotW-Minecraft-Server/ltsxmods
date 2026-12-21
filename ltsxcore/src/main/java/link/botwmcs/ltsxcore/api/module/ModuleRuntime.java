@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.api.module;
 
+import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 
@@ -15,6 +16,9 @@ public interface ModuleRuntime {
 
     /** 绑定本模块和本次开服的服务入口。只在 onStart 登记，在 onReady 绑定。 */
     ServiceRegistry services();
+
+    /** 本模块的配置入口。模块只声明内容，核心管理实例和文件。 */
+    ModuleConfig config();
 
     /** 仅在本服运行期间查询已声明的节点，不能登记或授予权限。 */
     LtsxPerm permissions();
