@@ -45,6 +45,7 @@ public final class ModuleManager {
     public void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher,
                                  CommandBuildContext context, Commands.CommandSelection selection) {
         var tree = new CommandTree(context, this::runningModule);
+        tree.addModule(CoreCommands.PATH, CoreCommands.ROUTES);
         for (var module : catalog.modules()) {
             if (!module.commands().isEmpty()) tree.addModule(module.id(), module.commands());
         }

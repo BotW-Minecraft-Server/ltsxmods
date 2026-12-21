@@ -39,7 +39,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
                       List<CommandTree.Route<?>> commands, List<NetworkMessage<?>> messages) {}
 
     boolean hasCommands() {
-        return modules.stream().anyMatch(module -> !module.commands().isEmpty());
+        return !CoreCommands.ROUTES.isEmpty() || modules.stream().anyMatch(module -> !module.commands().isEmpty());
     }
 
     /** 入口表只决定谁接入生命周期。发行清单还包含没有工厂的自有原生模组。 */

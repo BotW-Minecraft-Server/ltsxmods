@@ -50,6 +50,7 @@ final class ModuleSession {
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
+    private RunningModule coreCommands;
     private NetworkSession network;
     private ServerChatSession chat;
     private volatile Phase phase = Phase.CREATED;
@@ -121,6 +122,7 @@ final class ModuleSession {
             services.finishStartup();
             step = "permissions.start";
             permissions.start();
+            coreCommands = new RunningModule(new CoreCommands(this), permissions, permissions.forModule(LtsxCore.MOD_ID));
             step = "configs.start";
             configs.start();
             step = "database.start";
@@ -141,7 +143,7 @@ final class ModuleSession {
             throw failure;
         }
         // 首发在业务回滚范围之外。后续 tick 可以重试，不需要重新绑定。
-        snapshots.start(releaseId, permissions.forModule(LtsxCore.MOD_ID),
+        snapshots.start(releaseId, coreCommands.permissions(),
                 new SnapshotCollector(directory, services, management, permissions, database, network.metrics(), online));
         // 诊断读取失败不回滚已就绪的业务，也不重新绑定服务。
         try {
@@ -221,7 +223,8 @@ final class ModuleSession {
     }
 
     RunningModule runningModule(String id) {
-        return phase == Phase.RUNNING ? started.get(id) : null;
+        if (phase != Phase.RUNNING) return null;
+        return CoreCommands.PATH.equals(id) ? coreCommands : started.get(id);
     }
 
     PermissionSession permissions() {
@@ -267,6 +270,7 @@ final class ModuleSession {
     }
 
     private void closePermissions() {
+        coreCommands = null;
         if (permissions != null) permissions.close();
         permissions = null;
     }
