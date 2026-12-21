@@ -157,6 +157,8 @@ loom {
         configureEach {
             preferGradleTask.set(true)
             runDirectory.set(layout.projectDirectory.dir("run/$name"))
+            // Loom 没有发行清单。只从自有工程中补齐没有 ltsx:module 入口的模组。
+            property("ltsxcore.devModules", fabricProjects.joinToString(",") { it.name })
             task { classpath(modJars) }
         }
         named("server") {

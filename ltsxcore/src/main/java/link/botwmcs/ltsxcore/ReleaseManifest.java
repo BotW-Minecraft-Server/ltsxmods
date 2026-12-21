@@ -21,7 +21,8 @@ import java.util.stream.Collectors;
 /** Only top-level distribution JARs have their own file on disk. */
 record ReleaseManifest(String releaseId, String side, String minecraft, String loader, List<Mod> mods) {
     record Mod(String id, String version, String file, String sha256, String moduleEntrypoint) {}
-    record Verified(String releaseId, Optional<Map<String, String>> moduleEntrypoints) {}
+    record Verified(String releaseId, Optional<Map<String, String>> moduleEntrypoints,
+                    Map<String, String> modVersions) {}
 
     static Verified load(FabricLoader fabric) {
         Path game = fabric.getGameDir();
@@ -30,7 +31,7 @@ record ReleaseManifest(String releaseId, String side, String minecraft, String l
             // No deployment manifest in a Loom workspace. A deployed empty set is still enforced.
             var version = fabric.getModContainer(LtsxCore.MOD_ID).orElseThrow()
                     .getMetadata().getVersion().getFriendlyString();
-            return new Verified("dev-" + version, Optional.empty());
+            return new Verified("dev-" + version, Optional.empty(), Map.of());
         }
 
         try (var reader = Files.newBufferedReader(file)) {
@@ -42,7 +43,8 @@ record ReleaseManifest(String releaseId, String side, String minecraft, String l
             for (Mod mod : manifest.mods) requireVersion(fabric, mod.id, mod.version);
             var entrypoints = manifest.mods.stream().filter(mod -> mod.moduleEntrypoint != null)
                     .collect(Collectors.toUnmodifiableMap(Mod::id, Mod::moduleEntrypoint));
-            return new Verified(manifest.releaseId, Optional.of(entrypoints));
+            var versions = manifest.mods.stream().collect(Collectors.toUnmodifiableMap(Mod::id, Mod::version));
+            return new Verified(manifest.releaseId, Optional.of(entrypoints), versions);
         } catch (IOException failure) {
             throw new UncheckedIOException("Cannot verify LTSX release " + file, failure);
         }

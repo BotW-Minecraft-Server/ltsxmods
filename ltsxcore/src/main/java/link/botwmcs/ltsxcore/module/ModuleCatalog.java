@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.module;
 
+import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.command.CommandPolicy;
 import link.botwmcs.ltsxcore.api.command.ModuleCommands;
@@ -10,6 +11,7 @@ import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.permission.PermissionResult;
 import link.botwmcs.ltsxcore.command.CommandTree;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModDependency;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.HashMap;
@@ -17,12 +19,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** 进程级声明。先核对全部入口及来源，再执行声明，只有整批成功才发布工厂。 */
 record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) {
     private static final String KEY = "ltsx:module";
+    private static final Set<String> PLATFORM = Set.of("fabric-api", "luckperms", "fabric-permission-api-v1");
 
     record Entry(String id, String name, String version, String definition, Supplier<LtsxModule> load) {}
     record Definition(String id, String name, String version, Supplier<? extends ModuleLifecycle> factory,
@@ -30,6 +36,33 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
 
     boolean hasCommands() {
         return modules.stream().anyMatch(module -> !module.commands().isEmpty());
+    }
+
+    /** 入口表只决定谁接入生命周期。发行清单还包含没有工厂的自有原生模组。 */
+    List<ModuleDirectory.Metadata> inventory(FabricLoader loader, Map<String, String> versions) {
+        var managed = modules.stream().map(Definition::id).collect(Collectors.toSet());
+        var ids = new TreeSet<>(versions.keySet());
+        if (loader.isDevelopmentEnvironment() && versions.isEmpty()) {
+            ids.add(LtsxCore.MOD_ID);
+            ids.addAll(managed);
+            for (String id : System.getProperty("ltsxcore.devModules", "").split(",")) {
+                if (!id.isBlank() && loader.isModLoaded(id)) ids.add(id);
+            }
+        }
+        ids.removeAll(PLATFORM);
+        if (!ids.contains(LtsxCore.MOD_ID) || !ids.containsAll(managed)) {
+            throw new IllegalStateException("Incomplete LTSX module inventory: " + ids);
+        }
+        return ids.stream().map(id -> {
+            var metadata = loader.getModContainer(id).orElseThrow().getMetadata();
+            var dependencies = metadata.getDependencies().stream()
+                    .filter(dep -> dep.getKind() == ModDependency.Kind.DEPENDS)
+                    .map(ModDependency::getModId).distinct().sorted().toList();
+            var type = id.equals(LtsxCore.MOD_ID) ? ModuleDirectory.Type.CORE
+                    : managed.contains(id) ? ModuleDirectory.Type.MANAGED : ModuleDirectory.Type.NATIVE;
+            return new ModuleDirectory.Metadata(id, metadata.getName(),
+                    versions.getOrDefault(id, metadata.getVersion().getFriendlyString()), dependencies, type);
+        }).toList();
     }
 
     static ModuleCatalog discover(FabricLoader loader, Optional<Map<String, String>> expected) {

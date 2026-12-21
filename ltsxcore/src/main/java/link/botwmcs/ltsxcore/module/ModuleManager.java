@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -19,10 +20,13 @@ import java.util.function.Consumer;
 /** Fabric 平台回调的接入点。索引按服务器对象身份区分，不在索引锁内执行模块代码。 */
 public final class ModuleManager {
     private final ModuleCatalog catalog;
+    private final List<ModuleDirectory.Metadata> inventory;
     private final Map<MinecraftServer, ModuleSession> sessions = Collections.synchronizedMap(new IdentityHashMap<>());
 
-    public ModuleManager(FabricLoader loader, Optional<Map<String, String>> expectedEntrypoints) {
+    public ModuleManager(FabricLoader loader, Optional<Map<String, String>> expectedEntrypoints,
+                         Map<String, String> modVersions) {
         catalog = ModuleCatalog.discover(loader, expectedEntrypoints);
+        inventory = catalog.inventory(loader, modVersions);
         LoggerFactory.getLogger("ltsxcore/module").info("LTSX module declarations frozen: {}",
                 catalog.modules().stream().map(ModuleCatalog.Definition::id).toList());
     }
@@ -55,7 +59,7 @@ public final class ModuleManager {
 
     public void starting(MinecraftServer server) {
         checkThread(server);
-        if (sessions.putIfAbsent(server, new ModuleSession()) != null) {
+        if (sessions.putIfAbsent(server, new ModuleSession(inventory)) != null) {
             throw new IllegalStateException("Duplicate SERVER_STARTING");
         }
     }

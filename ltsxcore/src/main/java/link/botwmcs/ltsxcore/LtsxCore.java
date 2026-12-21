@@ -35,7 +35,7 @@ public final class LtsxCore implements ModInitializer {
         if (loader.getEnvironmentType() == EnvType.SERVER) {
             ReleaseManifest.requireVersion(loader, "luckperms", expected);
         }
-        var modules = new ModuleManager(loader, release.moduleEntrypoints());
+        var modules = new ModuleManager(loader, release.moduleEntrypoints(), release.modVersions());
         releaseId = release.releaseId();
         LOGGER.info("LTSX NEXT {} initialized on {}", releaseId, loader.getEnvironmentType());
         ReleaseHandshake.register(releaseId);

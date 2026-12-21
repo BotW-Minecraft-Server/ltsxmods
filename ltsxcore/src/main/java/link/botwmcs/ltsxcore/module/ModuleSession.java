@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.module;
 
+import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
@@ -10,8 +11,10 @@ import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -23,9 +26,14 @@ final class ModuleSession {
 
     private final UUID serverId = UUID.randomUUID();
     private final ServiceTable services = new ServiceTable(serverId);
+    private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
     private volatile Phase phase = Phase.CREATED;
+
+    ModuleSession(List<ModuleDirectory.Metadata> inventory) {
+        directory = new ModuleDirectory(inventory);
+    }
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
                            LtsxPerm permissions) implements ModuleRuntime {
@@ -36,7 +44,7 @@ final class ModuleSession {
     void start(MinecraftServer server, ModuleCatalog catalog) {
         if (phase != Phase.CREATED) throw new IllegalStateException("Already started: " + serverId);
         phase = Phase.STARTING;
-        String id = "ltsxcore";
+        String id = LtsxCore.MOD_ID;
         String step = "LuckPerms";
         try {
             permissions = new PermissionSession(server, catalog.permissions().keySet(), catalog.hasCommands());
@@ -44,6 +52,7 @@ final class ModuleSession {
             for (var module : catalog.modules()) {
                 id = module.id();
                 step = "factory";
+                directory.starting(id);
                 long before = System.nanoTime();
                 var instance = Objects.requireNonNull(module.factory().get(), "Lifecycle factory returned null");
                 var previous = owners.put(instance, id);
@@ -56,26 +65,73 @@ final class ModuleSession {
                     started.put(module.id(), new RunningModule(instance, permissions, view));
                     instance.onStart(server, new Context(module.id(), this, registry, view));
                 });
-                LOGGER.info("Started module {} {} in {} μs", id, module.version(), (System.nanoTime() - before) / 1000);
+                directory.started(id, System.nanoTime() - before);
             }
 
             phase = Phase.BINDING;
             step = "onReady";
             for (var module : started.entrySet()) {
                 id = module.getKey();
+                long before = System.nanoTime();
                 services.onReady(id, module.getValue().instance()::onReady);
-                LOGGER.debug("Module {} ready", id);
+                directory.ready(id, System.nanoTime() - before);
             }
+            id = LtsxCore.MOD_ID;
+            step = "services.finishStartup";
             services.finishStartup();
+            step = "permissions.start";
             permissions.start();
+            directory.running();
             phase = Phase.RUNNING;
-            LOGGER.info("Server {} running with {} LTSX modules", serverId, started.size());
         } catch (RuntimeException | Error cause) {
             phase = Phase.FAILED;
+            directory.failed(id, step);
             var failure = new IllegalStateException("Server " + serverId + " failed at " + id + "." + step, cause);
+            LOGGER.error("Server {} module {} FAILED at {} ({})", serverId, id, step, cause.getClass().getName());
             closeModules(failure);
             throw failure;
         }
+        // 诊断读取失败不回滚已就绪的业务，也不重新绑定服务。
+        try {
+            logStartup();
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Server {} running, directory report unavailable ({})", serverId, failure.getClass().getName());
+        }
+    }
+
+    List<ModuleDirectory.ModuleDescription> moduleDescriptions() {
+        return directory.descriptions();
+    }
+
+    List<ServiceTable.ServiceDescription> serviceDescriptions() {
+        return services.descriptions();
+    }
+
+    private void logStartup() {
+        var modules = moduleDescriptions();
+        var bindings = serviceDescriptions();
+        for (var module : modules) {
+            var mod = module.metadata();
+            var timing = switch (mod.type()) {
+                case CORE -> "preparation=" + micros(module.startupTime().orElseThrow());
+                case MANAGED -> "start=" + micros(module.startupTime().orElseThrow())
+                        + " ready=" + micros(module.readyTime().orElseThrow());
+                case NATIVE -> "unmanaged";
+            };
+            LOGGER.info("LTSX module {} {} {} {} {}", mod.id(), mod.version(), mod.type(), module.state(), timing);
+            LOGGER.debug("LTSX module {} ({}) requires {}", mod.id(), mod.name(), mod.dependencies());
+        }
+        for (var service : bindings) {
+            LOGGER.debug("LTSX service {} provider={} bound={}", service.typeName(),
+                    service.providerId(), service.boundModuleIds());
+        }
+        LOGGER.info("Server {} running with {} LTSX modules ({} managed), {} services, {} bindings",
+                serverId, modules.size(), started.size(), bindings.size(),
+                bindings.stream().mapToInt(service -> service.boundModuleIds().size()).sum());
+    }
+
+    private static String micros(Duration duration) {
+        return duration.toNanos() / 1000 + " μs";
     }
 
     boolean failed() {
@@ -93,6 +149,7 @@ final class ModuleSession {
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
+        directory.stopping();
         closePermissions();
         for (var module : started.reversed().entrySet()) {
             try {
@@ -115,6 +172,8 @@ final class ModuleSession {
     }
 
     private void closeModules(Throwable startupFailure) {
+        // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
+        directory.stopping();
         closePermissions();
         services.clear();
         while (!started.isEmpty()) {
@@ -124,7 +183,11 @@ final class ModuleSession {
             } catch (RuntimeException | Error error) {
                 LOGGER.error("Server {}: {}.onStop failed", serverId, module.getKey(), error);
                 if (startupFailure != null) startupFailure.addSuppressed(error);
+            } finally {
+                directory.stopped(module.getKey());
             }
         }
+        directory.stopped(LtsxCore.MOD_ID);
+        directory.clear();
     }
 }

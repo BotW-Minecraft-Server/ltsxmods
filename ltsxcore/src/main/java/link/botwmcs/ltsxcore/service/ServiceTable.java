@@ -2,8 +2,11 @@ package link.botwmcs.ltsxcore.service;
 
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +18,13 @@ public final class ServiceTable {
     private static final String BIND = "onReady";
 
     private record Entry(Object instance, String provider, Set<String> consumers) {}
+
+    /** 核心内部只读描述，不携带服务实例、类型键或注册表视图。 */
+    public record ServiceDescription(String typeName, String providerId, List<String> boundModuleIds) {
+        public ServiceDescription {
+            boundModuleIds = List.copyOf(boundModuleIds);
+        }
+    }
 
     private final UUID serverId;
     private final Map<Class<?>, Entry> entries = new HashMap<>();
@@ -67,6 +77,19 @@ public final class ServiceTable {
     public synchronized void finishStartup() {
         if (violation != null) throw violation;
         startupThread = null;
+    }
+
+    public List<ServiceDescription> descriptions() {
+        record Binding(String name, String provider, Set<String> consumers) {}
+        var copy = new ArrayList<Binding>();
+        synchronized (this) {
+            if (startupThread != null) throw new IllegalStateException("Service binding is still open");
+            entries.forEach((type, entry) -> copy.add(new Binding(type.getName(), entry.provider(),
+                    Set.copyOf(entry.consumers()))));
+        }
+        return copy.stream().sorted(Comparator.comparing(Binding::name))
+                .map(item -> new ServiceDescription(item.name(), item.provider(),
+                        item.consumers().stream().sorted().toList())).toList();
     }
 
     public synchronized void clear() {
