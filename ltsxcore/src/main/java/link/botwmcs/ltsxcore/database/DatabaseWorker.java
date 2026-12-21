@@ -12,7 +12,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -26,22 +25,30 @@ final class DatabaseWorker implements AutoCloseable {
     private static final Set<Path> ACTIVE = ConcurrentHashMap.newKeySet();
     private static final long STARTUP_MS = 30_000;
 
+    // 每个请求模块单独复制一致的计数。锁内只更新数字，不执行 SQL 或回调。
     static final class Counters {
-        private final AtomicLong submitted = new AtomicLong();
-        private final AtomicLong outstanding = new AtomicLong();
-        private final AtomicLong failures = new AtomicLong();
-        private final AtomicLong timeouts = new AtomicLong();
-        private final AtomicLong unknown = new AtomicLong();
+        private long submitted, outstanding, queued, failures, timeouts, unknown;
 
-        DatabaseManager.Stats read() {
-            return new DatabaseManager.Stats(submitted.get(), outstanding.get(), failures.get(), timeouts.get(), unknown.get());
+        synchronized DatabaseManager.Stats read() {
+            return new DatabaseManager.Stats(submitted, outstanding, queued, failures, timeouts, unknown);
         }
 
-        void finish(DbResult<?> result) {
-            if (result.error() != NONE) failures.incrementAndGet();
-            if (result.error() == TIMEOUT || result.error() == LOCK_TIMEOUT) timeouts.incrementAndGet();
-            if (result.status() == UNKNOWN) unknown.incrementAndGet();
-            outstanding.decrementAndGet();
+        synchronized void submit() {
+            submitted++;
+            outstanding++;
+            queued++;
+        }
+
+        synchronized void begin() {
+            queued--;
+        }
+
+        synchronized void finish(DbResult<?> result) {
+            if (result.status() == REJECTED) queued--; // 未进入 execute
+            if (result.error() != NONE) failures++;
+            if (result.error() == TIMEOUT || result.error() == LOCK_TIMEOUT) timeouts++;
+            if (result.status() == UNKNOWN) unknown++;
+            outstanding--;
         }
     }
 
@@ -107,6 +114,7 @@ final class DatabaseWorker implements AutoCloseable {
         }
 
         void execute(Sqlite db) {
+            counters.begin();
             long until = System.nanoTime() + settings.statementTimeoutMs() * 1_000_000L;
             Supplier<Error> interrupted = () -> cancelled ? CANCELLED :
                     expired(until) || expired(shutdown) ? TIMEOUT : NONE;
@@ -240,14 +248,18 @@ final class DatabaseWorker implements AutoCloseable {
         return pins.getProperty("version");
     }
 
+    boolean available() {
+        return !closing && thread.isAlive();
+    }
+
     DatabaseManager.Stats stats(String module) {
-        return counters.computeIfAbsent(module, key -> new Counters()).read();
+        var counter = counters.get(module);
+        return counter == null ? DatabaseManager.Stats.EMPTY : counter.read();
     }
 
     <T> DbTask<T> submit(String module, Supplier<DatabaseView.Operation<T>> prepare) {
         var counter = counters.computeIfAbsent(module, key -> new Counters());
-        counter.submitted.incrementAndGet();
-        counter.outstanding.incrementAndGet();
+        counter.submit();
         var task = new Task<T>(module, counter);
         try {
             check(!closing, CLOSED);

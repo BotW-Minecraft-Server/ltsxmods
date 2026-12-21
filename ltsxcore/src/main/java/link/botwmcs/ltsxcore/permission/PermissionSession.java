@@ -19,11 +19,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /** 每次开服独立持有连接和 LP 订阅。只有待刷新集合接受异步事件。 */
 public final class PermissionSession implements AutoCloseable {
     public record Login(ServerGamePacketListenerImpl connection) {}
+    public enum Check { VISIBILITY, OPERATION }
 
     private final Set<String> nodes;
     private final boolean hasCommands;
     private final Map<UUID, Login> logins = new HashMap<>();
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    private final long[][] counts = new long[Check.values().length][PermissionResult.Status.values().length];
     private MinecraftServer server;
     private LuckPermsBackend backend;
     private boolean running;
@@ -84,6 +86,26 @@ public final class PermissionSession implements AutoCloseable {
         return login;
     }
 
+    /** 命令策略在最外层统计一次判定，玩家节点查询不再重复计数。 */
+    public PermissionResult evaluatePlayer(ServerPlayer player, String node) {
+        if (login(player) == null) return PermissionResult.INVALID_ACTOR;
+        if (!nodes.contains(node)) return PermissionResult.DENY;
+        return backend.check(player.getUUID(), node);
+    }
+
+    public PermissionResult recordDecision(Check check, PermissionResult result) {
+        if (result != PermissionResult.INVALID_ACTOR && activeOn(server)) {
+            var row = counts[check.ordinal()];
+            int index = result.status().ordinal();
+            if (row[index] < Long.MAX_VALUE) row[index]++;
+        }
+        return result;
+    }
+
+    public long decisions(Check check, PermissionResult.Status status) {
+        return counts[check.ordinal()][status.ordinal()];
+    }
+
     public LtsxPerm forModule(String moduleId) {
         return new LtsxPerm() {
             @Override
@@ -103,8 +125,7 @@ public final class PermissionSession implements AutoCloseable {
             @Override
             public PermissionResult check(ServerPlayer player, String node) {
                 requireNode(node);
-                if (login(player) == null) return PermissionResult.INVALID_ACTOR;
-                return backend.check(player.getUUID(), node);
+                return recordDecision(Check.OPERATION, evaluatePlayer(player, node));
             }
 
             @Override
@@ -115,7 +136,7 @@ public final class PermissionSession implements AutoCloseable {
             @Override
             public PermissionResult checkPolicy(ActionContext action, CommandPolicy policy) {
                 policy.playerNode().ifPresent(this::requireNode);
-                return CommandOrigin.checkPolicy(action, policy, PermissionSession.this, this);
+                return recordDecision(Check.OPERATION, CommandOrigin.checkPolicy(action, policy, PermissionSession.this));
             }
         };
     }

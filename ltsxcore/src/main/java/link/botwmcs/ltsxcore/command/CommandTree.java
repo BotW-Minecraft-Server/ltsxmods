@@ -82,7 +82,7 @@ public final class CommandTree {
                         && route.policy().allowsNative(stack.permissions());
             }
             var target = resolver.apply(stack.getServer(), id);
-            return target != null && CommandOrigin.visible(stack, route.policy(), target.permissions());
+            return target != null && CommandOrigin.visible(stack, route.policy(), target.session());
         };
         var literal = LiteralArgumentBuilder.<CommandSourceStack>literal(route.path()).requires(visible);
         Set<Command<CommandSourceStack>> bound = Collections.newSetFromMap(new IdentityHashMap<>());

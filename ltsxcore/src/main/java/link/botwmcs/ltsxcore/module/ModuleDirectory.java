@@ -88,6 +88,10 @@ final class ModuleDirectory {
         if (row.state != State.FAILED) row.state = State.STOPPED;
     }
 
+    int size() {
+        return rows.size();
+    }
+
     List<ModuleDescription> descriptions() {
         return rows.values().stream().map(Row::describe).toList();
     }

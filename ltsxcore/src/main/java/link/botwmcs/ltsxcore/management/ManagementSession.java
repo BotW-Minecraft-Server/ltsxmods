@@ -71,6 +71,7 @@ public final class ManagementSession implements AutoCloseable {
     private volatile Thread owner = Thread.currentThread();
     private volatile Phase phase = Phase.DECLARING;
     private View callback;
+    private int metricCount;
 
     public ManagementSession(UUID serverId) {
         this(serverId, Clock.systemUTC(), System::nanoTime);
@@ -91,6 +92,7 @@ public final class ManagementSession implements AutoCloseable {
 
     public void freeze() {
         require(Phase.DECLARING);
+        metricCount = modules.values().stream().mapToInt(view -> view.names.size()).sum();
         phase = Phase.BINDING;
     }
 
@@ -121,10 +123,26 @@ public final class ManagementSession implements AutoCloseable {
         phase = Phase.RUNNING;
     }
 
+    public int moduleCount() {
+        require(Phase.RUNNING);
+        return modules.size();
+    }
+
+    public int metricCount() {
+        require(Phase.RUNNING);
+        return metricCount;
+    }
+
     /** 只供核心汇总。复制时不采样，不更新任何时间。 */
     public List<ModuleReport> reports() {
         require(Phase.RUNNING);
         return modules.values().stream().map(View::report).toList();
+    }
+
+    /** 逐模块复制，便于核心在两个模块之间检查发布预算。 */
+    public void forEachReport(Consumer<ModuleReport> accept) {
+        require(Phase.RUNNING);
+        modules.values().forEach(view -> accept.accept(view.report()));
     }
 
     @Override
@@ -135,6 +153,7 @@ public final class ManagementSession implements AutoCloseable {
         callback = null;
         modules.values().forEach(View::clear);
         modules.clear();
+        metricCount = 0;
         owner = null;
     }
 

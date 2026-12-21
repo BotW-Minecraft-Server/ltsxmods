@@ -4,6 +4,7 @@ import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.database.DbTask;
 import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
 import link.botwmcs.ltsxcore.api.database.TableDefinition;
+import link.botwmcs.ltsxcore.api.management.SnapshotView.DatabaseState;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
@@ -16,7 +17,9 @@ import static link.botwmcs.ltsxcore.database.DbFailure.check;
 
 /** 每轮开服独立的授权目录。工作线程只在声明与依赖全部验证后启动。 */
 public final class DatabaseManager implements AutoCloseable {
-    public record Stats(long submitted, long outstanding, long failures, long timeouts, long unknown) {}
+    public record Stats(long submitted, long outstanding, long queued, long failures, long timeouts, long unknown) {
+        static final Stats EMPTY = new Stats(0, 0, 0, 0, 0, 0);
+    }
     private enum Phase { CONFIG, START, READY, RUNNING, STOPPING, CLOSED }
 
     private final UUID serverId;
@@ -146,7 +149,16 @@ public final class DatabaseManager implements AutoCloseable {
 
     public Stats stats(String module) {
         checkServer();
-        return worker == null ? new Stats(0, 0, 0, 0, 0) : worker.stats(module);
+        return worker == null ? Stats.EMPTY : worker.stats(module);
+    }
+
+    /** 只读取配置解析结果与本服工作线程的内存状态，不触发开库。 */
+    public DatabaseState state() {
+        checkServer();
+        if (settings == null) return DatabaseState.CONFIG_ERROR;
+        if (!settings.enabled()) return DatabaseState.DISABLED;
+        if (worker == null) return DatabaseState.IDLE;
+        return worker.available() ? DatabaseState.ACTIVE : DatabaseState.UNAVAILABLE;
     }
 
     public void stopping() {

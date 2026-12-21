@@ -1,9 +1,12 @@
 package link.botwmcs.ltsxcore.module;
 
 import link.botwmcs.ltsxcore.LtsxCore;
+import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
 import link.botwmcs.ltsxcore.api.management.ModuleManagement;
+import link.botwmcs.ltsxcore.api.management.SnapshotResult;
+import link.botwmcs.ltsxcore.api.management.SnapshotScope;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
@@ -25,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
 /** 一次开服的启动和清理顺序。仅服务器线程写入，旧上下文始终指向原来的开服。 */
@@ -36,6 +40,7 @@ final class ModuleSession {
     private final UUID serverId = UUID.randomUUID();
     private final ServiceTable services = new ServiceTable(serverId);
     private final ManagementSession management = new ManagementSession(serverId);
+    private final SnapshotPublisher snapshots = new SnapshotPublisher(serverId);
     private final ConfigManager configs;
     private final DatabaseManager database;
     private final ModuleDirectory directory;
@@ -55,9 +60,17 @@ final class ModuleSession {
                            ModuleManagement management) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
+        @Override public SnapshotResult snapshot(ActionContext actor, SnapshotScope scope) {
+            return session.snapshot(actor, scope);
+        }
     }
 
-    void start(MinecraftServer server, ModuleCatalog catalog) {
+    SnapshotResult snapshot(ActionContext actor, SnapshotScope scope) {
+        if (phase != Phase.RUNNING) return SnapshotResult.Failure.DENIED;
+        return snapshots.snapshot(actor, scope);
+    }
+
+    void start(MinecraftServer server, String releaseId, IntSupplier online, ModuleCatalog catalog) {
         if (phase != Phase.CREATED) throw new IllegalStateException("Already started: " + serverId);
         phase = Phase.STARTING;
         String id = LtsxCore.MOD_ID;
@@ -113,6 +126,9 @@ final class ModuleSession {
             closeModules(failure);
             throw failure;
         }
+        // 首发在业务回滚范围之外。后续 tick 可以重试，不需要重新绑定。
+        snapshots.start(releaseId, permissions.forModule(LtsxCore.MOD_ID),
+                new SnapshotCollector(directory, services, management, permissions, database, online));
         // 诊断读取失败不回滚已就绪的业务，也不重新绑定服务。
         try {
             logStartup();
@@ -197,12 +213,15 @@ final class ModuleSession {
     }
 
     void tick() {
-        if (phase == Phase.RUNNING) database.tick();
+        if (phase != Phase.RUNNING) return;
+        database.tick();
+        snapshots.tick();
     }
 
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
+        snapshots.close();
         management.close();
         directory.stopping();
         database.stopping();
@@ -230,6 +249,7 @@ final class ModuleSession {
 
     private void closeModules(Throwable startupFailure) {
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
+        snapshots.close();
         management.close();
         directory.stopping();
         closePermissions();

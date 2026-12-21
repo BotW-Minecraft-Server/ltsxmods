@@ -1,6 +1,7 @@
 package link.botwmcs.ltsxcore.module;
 
 import com.mojang.brigadier.CommandDispatcher;
+import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import net.fabricmc.loader.api.FabricLoader;
@@ -73,7 +74,7 @@ public final class ModuleManager {
         var session = sessions.get(server);
         if (session == null) throw new IllegalStateException("Missing SERVER_STARTING");
         try {
-            session.start(server, catalog);
+            session.start(server, LtsxCore.releaseId(), server::getPlayerCount, catalog);
         } catch (RuntimeException | Error failure) {
             if (session.failed()) sessions.remove(server, session);
             throw failure;

@@ -7,10 +7,10 @@ import link.botwmcs.ltsxcore.api.command.ActionContext.Source;
 import link.botwmcs.ltsxcore.api.command.CommandBuild;
 import link.botwmcs.ltsxcore.api.command.CommandPolicy;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.permission.PermissionResult;
 import link.botwmcs.ltsxcore.module.RunningModule;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
+import link.botwmcs.ltsxcore.permission.PermissionSession.Check;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -108,32 +108,35 @@ public final class CommandOrigin {
         return stack.withSource(source) == stack;
     }
 
-    static boolean visible(CommandSourceStack stack, CommandPolicy policy, LtsxPerm permissions) {
+    static boolean visible(CommandSourceStack stack, CommandPolicy policy, PermissionSession session) {
         var origin = current();
-        if (origin != null && origin.matches(stack)) return origin.check(stack, policy, permissions).allowed();
+        if (origin != null && origin.matches(stack)) {
+            return session.recordDecision(Check.VISIBILITY, origin.check(stack, policy, session)).allowed();
+        }
 
         // 玩家解析和下发命令树可早于执行入口。仅预检原生的玩家来源，不签发身份。
         var player = stack.getPlayer();
         return player != null && stack.withSource(player.commandSource()) == stack
-                && checkPlayer(player, policy, permissions).allowed();
+                && session.recordDecision(Check.VISIBILITY, checkPlayer(player, policy, session)).allowed();
     }
 
-    private static PermissionResult checkPlayer(ServerPlayer player, CommandPolicy policy, LtsxPerm permissions) {
-        return policy.playerNode().map(node -> permissions.check(player, node)).orElse(PermissionResult.DENY);
+    private static PermissionResult checkPlayer(ServerPlayer player, CommandPolicy policy, PermissionSession session) {
+        return policy.playerNode().map(node -> session.evaluatePlayer(player, node)).orElse(PermissionResult.DENY);
     }
 
-    private PermissionResult check(CommandSourceStack stack, CommandPolicy policy, LtsxPerm permissions) {
+    private PermissionResult check(CommandSourceStack stack, CommandPolicy policy, PermissionSession session) {
         if (nativeOrigin != null) return nativeOrigin.check(stack, policy);
         if (player == null || player.connection != connection) return PermissionResult.INVALID_ACTOR;
-        return checkPlayer(player, policy, permissions);
+        return checkPlayer(player, policy, session);
     }
 
     static <M extends ModuleLifecycle> int invoke(String id, CommandPolicy policy, RunningModule target,
             CommandBuild.Handler<M> handler, CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         var stack = context.getSource();
         var origin = current();
-        if (origin == null || !origin.matches(stack)
-                || !origin.check(stack, policy, target.permissions()).allowed()) return 0;
+        if (origin == null || !origin.matches(stack)) return 0;
+        var decision = origin.check(stack, policy, target.session());
+        if (!target.session().recordDecision(Check.OPERATION, decision).allowed()) return 0;
         var login = target.session().login(origin.player);
         if (origin.player != null && login == null) return 0;
         var action = origin.player == null
@@ -162,19 +165,21 @@ public final class CommandOrigin {
     }
 
     public static PermissionResult checkPolicy(ActionContext action, CommandPolicy policy,
-                                               PermissionSession session, LtsxPerm permissions) {
+                                               PermissionSession session) {
         var call = activeCall(action, session);
         if (call == null) return PermissionResult.INVALID_ACTOR;
-        return call.origin.check(call.stack, policy, permissions);
+        return call.origin.check(call.stack, policy, session);
     }
 
     private record NativeOrigin(Source kind, CommandSourceStack initial, BaseCommandBlock block, GlobalPos position) {
         PermissionResult check(CommandSourceStack stack, CommandPolicy policy) {
-            if (initial.getServer() != stack.getServer() || !validBlock()) return PermissionResult.INVALID_ACTOR;
+            if (initial.getServer() != stack.getServer()) return PermissionResult.INVALID_ACTOR;
             if (policy.nativeLevel().isEmpty()) {
                 boolean console = kind == Source.LOCAL_CONSOLE || kind == Source.RCON;
                 return console && policy.allowsConsole() ? PermissionResult.ALLOW : PermissionResult.DENY;
             }
+            // 不允许原生等级的策略已经拒绝方块和矿车，无需读取区块。
+            if (!validBlock()) return PermissionResult.INVALID_ACTOR;
             // 26.1 中控制台调用 /function 会降低当前栈的等级。原始来源和执行栈都须达标。
             return policy.allowsNative(initial.permissions()) && policy.allowsNative(stack.permissions())
                     ? PermissionResult.ALLOW : PermissionResult.DENY;

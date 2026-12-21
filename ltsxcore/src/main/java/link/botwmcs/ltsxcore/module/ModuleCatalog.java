@@ -105,6 +105,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
             }
         });
         var nodes = new HashMap<String, String>();
+        nodes.put(SnapshotPublisher.INSPECT_NODE, "查看本服状态、模块、服务与指标");
         var modules = sorted.values().stream().map(entry -> register(entry, nodes)).toList();
         // 等全部模块声明完成，允许命令引用稍后登记的其他模块节点。
         for (var module : modules) {

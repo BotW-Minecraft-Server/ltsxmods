@@ -28,6 +28,7 @@ public final class ServiceTable {
 
     private final UUID serverId;
     private final Map<Class<?>, Entry> entries = new HashMap<>();
+    private int bindingCount;
     private Thread startupThread = Thread.currentThread();
     private String currentModule;
     private String callback;
@@ -79,6 +80,12 @@ public final class ServiceTable {
         startupThread = null;
     }
 
+    /** 冻结后在复制前核对采集预算，服务键和去重后的绑定各计一项。 */
+    public synchronized int descriptionSize() {
+        if (startupThread != null) throw new IllegalStateException("Service binding is still open");
+        return entries.size() + bindingCount;
+    }
+
     public List<ServiceDescription> descriptions() {
         record Binding(String name, String provider, Set<String> consumers) {}
         var copy = new ArrayList<Binding>();
@@ -96,6 +103,7 @@ public final class ServiceTable {
         startupThread = null;
         violation = null;
         entries.clear();
+        bindingCount = 0;
     }
 
     private final class View implements ServiceRegistry {
@@ -124,7 +132,7 @@ public final class ServiceTable {
                 check(type, BIND);
                 var entry = entries.get(type);
                 if (entry == null) throw reject(type, "missing required service");
-                entry.consumers().add(moduleId);
+                if (entry.consumers().add(moduleId)) bindingCount++;
                 return type.cast(entry.instance());
             }
         }
