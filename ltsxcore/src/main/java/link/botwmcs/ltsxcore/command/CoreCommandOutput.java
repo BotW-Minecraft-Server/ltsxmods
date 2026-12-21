@@ -27,6 +27,7 @@ public final class CoreCommandOutput {
     private final MutableComponent output = Component.empty();
     private final boolean player;
     private final SnapshotResult.Metadata metadata;
+    private String metricOwner;
 
     private CoreCommandOutput(SnapshotResult.Metadata metadata, boolean player) {
         this.metadata = metadata;
@@ -49,7 +50,7 @@ public final class CoreCommandOutput {
             case Overview overview -> out.status(overview);
             case Modules modules -> out.list("模块目录", "modules", modules.page(), out::module);
             case Services services -> out.list("服务注册表", "services", services.page(), out::service);
-            case Metrics ignored -> throw new IllegalArgumentException("Unsupported view");
+            case Metrics metrics -> out.list("运行指标", "metrics", metrics.page(), out::metric);
         }
         return out.output;
     }
@@ -194,5 +195,41 @@ public final class CoreCommandOutput {
         detail(bullet(type.substring(type.lastIndexOf('.') + 1), GREEN), "类型：" + type);
         field("提供模块", row.providerId(), YELLOW);
         field("绑定模块", joined(row.boundModuleIds()), row.boundModuleIds().isEmpty() ? GRAY : YELLOW);
+    }
+
+    private void metric(Metric row) {
+        if (!row.moduleId().equals(metricOwner)) {
+            metricOwner = row.moduleId();
+            line(text(metricOwner, YELLOW));
+            line(Component.empty());
+        }
+        switch (row.value()) {
+            case CounterValue counter -> {
+                line(bullet(row.name(), counter.incomplete() ? YELLOW : GREEN));
+                field(row.description(), counter.value() + " " + row.unit(), YELLOW);
+                field("统计类型", counter.incomplete() ? "本服累计 · 结果可能不完整" : "本服累计",
+                        counter.incomplete() ? YELLOW : GRAY);
+            }
+            case GaugeValue gauge -> {
+                var sample = gauge.lastSuccess();
+                boolean expired = sample.map(Sample::expired).orElse(false);
+                line(bullet(row.name(), gauge.failed() ? RED : expired ? YELLOW : sample.isEmpty() ? GRAY : GREEN));
+                if (sample.isEmpty()) {
+                    field(row.description() + "（" + row.unit() + "）", "暂无样本", GRAY);
+                    field("采样状态", gauge.failed() ? "采样失败" : "未采样", gauge.failed() ? RED : GRAY);
+                    return;
+                }
+                var last = sample.get();
+                String value = Double.toString(last.value());
+                if (value.endsWith(".0")) value = value.substring(0, value.length() - 2);
+                field(row.description(), (gauge.failed() ? "上次有效值 " : "") + value + " " + row.unit(), YELLOW);
+                var status = Component.empty().append("采样状态：");
+                if (gauge.failed()) status.append(text("采样失败", RED));
+                if (expired) status.append(text(gauge.failed() ? " · 已过期" : "已过期", YELLOW));
+                if (!expired && !gauge.failed()) status.append(text("正常", DARK_GREEN));
+                status.append(" ｜ ").append(text(last.age().toMillis() + " ms 前", GRAY));
+                detail(status, "最后有效采样：" + TIME.format(last.time()));
+            }
+        }
     }
 }

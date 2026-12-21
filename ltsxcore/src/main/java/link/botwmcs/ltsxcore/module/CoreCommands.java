@@ -4,8 +4,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import java.util.List;
 import java.util.Optional;
-import link.botwmcs.ltsxcore.api.command.CommandBuild;
 import link.botwmcs.ltsxcore.api.command.ActionContext;
+import link.botwmcs.ltsxcore.api.command.CommandBuild;
 import link.botwmcs.ltsxcore.api.management.SnapshotResult;
 import link.botwmcs.ltsxcore.api.management.SnapshotScope;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
@@ -29,7 +29,8 @@ final class CoreCommands implements ModuleLifecycle {
                     root.executes(bind.bind((core, ctx, actor) -> core.read(ctx.getSource(), actor,
                             new SnapshotScope(OVERVIEW))))),
             list("modules", MODULES),
-            list("services", SERVICES));
+            list("services", SERVICES),
+            list("metrics", METRICS));
 
     private final ModuleSession session;
 
