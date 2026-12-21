@@ -471,7 +471,7 @@ sequenceDiagram
 
 ### 命令、操作来源和消息回执
 
-P0 步骤 6.5 已经接好了原生命令来源。模块通过 `registration.lifecycle(...)` 拿到 `ModuleCommands<M>` 来挂命令；如果全场没有任何模块声明命令，连 `/ltsx` 根都不会挂。下面几种策略都在 `CommandPolicy` 里（例子看[模块示例](../modules/README.md#声明命令与权限)和[原生来源与函数](LTSXCORE-P0.md#原生来源与函数)）：
+P0 步骤 6.5 已经接好了原生命令来源。模块通过 `registration.lifecycle(...)` 拿到 `ModuleCommands<M>` 来挂命令。即使没装业务模块，核心也提供查询。玩家看不到任何子命令时，`/ltsx` 也会隐藏。下面几种策略都在 `CommandPolicy` 里（例子看[模块示例](../modules/README.md#声明命令与权限)和[原生来源与函数](LTSXCORE-P0.md#原生来源与函数)）：
 
 - `player(node)`：只许有对应 LP 权限的玩家用。
 - `playerAndConsole(node)`：除 LP 授权的玩家外，本机专服控制台和 RCON 也能用；`console()` 则只许这两种控制台用。
@@ -497,7 +497,7 @@ P0 步骤 6.5 已经接好了原生命令来源。模块通过 `registration.lif
 | `/ltsx core services` | 同上 | 本服已登记的服务类型、提供模块和已绑定模块（没人绑就显示空列表） |
 | `/ltsx core metrics` | 同上 | 按模块列出指标名、含义、单位、数值和新鲜度 |
 
-上面 4 条 `/ltsx core` 查询命令在 P1 统一走 Management，输出结果里会带上开服标识和实际读到的快照版本号方便核对，列表太长时按模块分页。注意 `ltsx.assistant.status` 只能看业务状态，拿不到核心诊断数据。第一阶段不提供任何会改服务器状态的管理写命令。
+[这 4 条命令](LTSXCORE-P1.md#四条管理查询)读取管理快照，结果带开服标识和实际版本号。列表每页最多 20 项，可以按模块筛选。例如 `/ltsx core metrics module ltsxcore page 2` 查看核心指标第 2 页。翻页会重新检查权限。注意 `ltsx.assistant.status` 只能看业务状态，拿不到核心诊断数据。第一阶段不提供任何会改服务器状态的管理写命令。
 
 还有几条硬规矩：
 - 每条命令必须显式写清来源策略，允许玩家用的路径必须指定 LP 节点。`/ltsx core` 是 `ltsxcore` 占用的保留路径，别的模块不准抢。路径撞车或引用了没登记过的节点，在建命令树之前就直接报错。帮助和 Tab 补全跟执行共用同一套策略，而且真正执行时一定会再查一遍。

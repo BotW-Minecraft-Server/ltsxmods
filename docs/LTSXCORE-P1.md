@@ -1,8 +1,8 @@
 # LTSX NEXT · ltsxcore 第一阶段 P1 开发方案与验收计划
 
-**[步骤 1 目录与生命周期](#步骤-1-验证记录)、[步骤 2 Config API](#步骤-2-验证记录)、[步骤 2.1 Database API](#步骤-21-验证记录)、[步骤 3 Management 上报](#步骤-3-验证记录)、[步骤 4 只读快照](#步骤-4-验证记录)、[步骤 4.1 客户端聊天](#步骤-41-验证记录)、[步骤 4.2 聊天输入](#步骤-42-验证记录)、[步骤 4.3 服务端聊天投递与交互](#步骤-43-验证记录)和[步骤 4.4 至 4.6 Networking](#步骤-44-至-46-验证记录) 已通过各自的分步验收。下一步实施[步骤 5 核心命令](#四条管理查询)。** 从 `next` 分支的 P0 提交 `30e53ac` 开始，目标仍为 Minecraft Java 版 **26.1 · Fabric · Java 25**。P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建上回归这 32 项，再验收 **M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18、N1–N8 共 54 项**。步骤 8 仍须在最终候选上逐项复验全部 86 项。
+**[步骤 1 目录与生命周期](#步骤-1-验证记录)、[步骤 2 Config API](#步骤-2-验证记录)、[步骤 2.1 Database API](#步骤-21-验证记录)、[步骤 3 Management 上报](#步骤-3-验证记录)、[步骤 4 只读快照](#步骤-4-验证记录)、[步骤 4.1 客户端聊天](#步骤-41-验证记录)、[步骤 4.2 聊天输入](#步骤-42-验证记录)、[步骤 4.3 服务端聊天投递与交互](#步骤-43-验证记录)、[步骤 4.4 至 4.6 Networking](#步骤-44-至-46-验证记录)和[步骤 5 核心命令](#步骤-5-验证记录)已通过各自的分步验收。下一步实施[步骤 6 隔离集成](#广播与故障对照)。** 从 `next` 分支的 P0 提交 `30e53ac` 开始，目标仍为 Minecraft Java 版 **26.1 · Fabric · Java 25**。P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建上回归这 32 项，再验收 **M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18、N1–N8 共 54 项**。步骤 8 仍须在最终候选上逐项复验全部 86 项。
 
-**P1 为 `ltsxcore` 增加 Config、Database API、Management、Chat 和 Networking 五组公共接口。** 模块提供配置内容与数据表定义，核心管理配置文件和共享 SQLite 数据库。正式组合保持零业务模块，步骤 5 完成后运维可通过四条 `/ltsx core` 命令查询本服。欢迎消息由隔离工程中的 Assistant 实现，用于验证配置、玩家加入和健康上报。正式核心不发欢迎消息，不内置广播和测试玩法。
+**P1 为 `ltsxcore` 增加 Config、Database API、Management、Chat 和 Networking 五组公共接口。** 模块提供配置内容与数据表定义，核心管理配置文件和共享 SQLite 数据库。正式组合保持零业务模块，运维可通过四条 `/ltsx core` 命令查询本服。欢迎消息由隔离工程中的 Assistant 实现，用于验证配置、玩家加入和健康上报。正式核心不发欢迎消息，不内置广播和测试玩法。
 
 | 需要决定的事 | 阅读位置 |
 |---|---|
@@ -36,7 +36,7 @@
 | 4.4 Networking API [已通过](#步骤-44-至-46-验证记录) | 进程声明协议、本服绑定处理器、客户端分端、连接身份、限额 | 正反例和双向实收 | [N1–N3](#networking-专项验收) |
 | 4.5 现有协议迁移 [已通过](#步骤-44-至-46-验证记录) | 配置握手、Chat 五条游戏消息、连接清理 | 原七条报文保留编码，补充协议一致性检查，复验 4.3 | [N4–N6](#networking-专项验收) |
 | 4.6 指标和直发基准 [已通过](#步骤-44-至-46-验证记录) | 汇入原有快照，在同一构建记录未做聚合时的收发成本 | 按方向与归属对账并记录测量范围 | [N7–N8](#networking-专项验收) |
-| 5. 接通核心命令 | 复用检查节点、原生命令树、操作身份和 LP，将四个视图接入命令并展示分页结果 | 零业务模块也能查。两种控制台和授权玩家成功，无权玩家看不到受限建议，撤权后旧解析不能执行 | C2、D1、D6、D8 |
+| 5. 接通核心命令 [已通过](#步骤-5-验证记录) | 复用检查节点、原生命令树、操作身份和 LP，将四个视图接入命令并展示分页结果 | 零业务模块也能查。两种控制台和授权玩家成功，无权玩家看不到受限建议，撤权后旧解析不能执行 | C2、D1、D6、D8 |
 | 6. 完成隔离集成 | Assistant 发送欢迎消息并统计广播，Probe 转调和订阅，另用同一对模块建表联查，再加入私有管理器与暂停模拟对照 | 每次有效加入至多一条欢迎消息。广播实收、成功事件和累计差值吻合。暂停模拟不改变服务引用 | F1–F3、DB1–DB7、D3、D5、D9、D10 |
 | 7. 验证故障与重开 | 控制时间、采样、发布和清理故障，复核权限、线程、重载与两轮开服 | 同版本数据不漂移。快照中断期间的成功业务只累计一次。重开换标识、重置内存计数，保留已提交的表数据，旧作用域全部失效 | DB8–DB12、D2、D4–D7、D11、M3、E1、A4–A8 |
 | 8. 发行回归与清理 | 核对九组 API 归属，在候选构建复跑全部用例，清理后从打包目录复验 | 86 个编号各有结论和证据。正式组合无测试代码及业务模组，同一存档两次完成专服启动、匹配客户端联机、查询和停服 | [全部 86 项，含 M8](#证据与结论) |
@@ -527,7 +527,7 @@
 | 双模块直发测试发行 ID | `a78e7611b1f2cc45d9ab6d0389fdbcac5867a134e53c456cc08f6781d665f033` |
 | 核心 JAR SHA-256 | `9d3f4f505fba1f71e31f1b8b59994d2ce6426a76adfc882cf7894276c4a1a1db` |
 
-本机证据摘要为 `build/reports/p1-step4.6.log`。下一步实现[四条管理查询](#四条管理查询)，步骤 8 仍需复验全部 86 项。
+本机证据摘要为 `build/reports/p1-step4.6.log`。[四条管理查询](#四条管理查询)已接入这些读数，步骤 8 仍需复验全部 86 项。
 
 ## 工程结构与交付
 
@@ -573,7 +573,7 @@ ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/
 | [ReleaseManifest](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/ReleaseManifest.java) 和 [ModuleCatalog](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/ModuleCatalog.java) | 步骤 1 已让 `Verified` 同时保留发行 ID、可选入口表和已校验的顶层模组版本表。合并 Fabric 元数据时仍单独比对入口表，纯原生模组无需声明工厂 |
 | [ModuleRuntime](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/module/ModuleRuntime.java) 和 [ModuleSession](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/ModuleSession.java) | 本服 `Context` 已签发 `config()`、`database()`、`management()`、`chat()` 和 `networking()`，沿用同一个 `serverId`、服务器线程和清理责任表。`snapshot(actor, scope)` 单独复核权限。首发在业务启动完成后独立尝试 |
 | [ServiceTable](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/service/ServiceTable.java) | 复用 `Entry.provider` 与 `consumers`。完成绑定后复制类型名、提供方及去重后的绑定方。保持精确类型键与原实例，禁止从快照反查服务 |
-| [LtsxCore](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/LtsxCore.java) 和 [ModuleManager](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/ModuleManager.java) | 当前命令注册与刷新依赖 `hasCommands()`。把内置查询纳入判断，按服务器对象解析运行中的查询目标。tick 汇总与权限刷新分别处理故障，均只安装一次 |
+| [LtsxCore](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/LtsxCore.java) 和 [ModuleManager](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/ModuleManager.java) | 命令注册与刷新依赖 `hasCommands()`，内置查询已纳入判断。执行时按服务器对象解析运行中的查询目标。tick 汇总与权限刷新分别处理故障，均只安装一次 |
 | [CommandTree](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/command/CommandTree.java)、[CommandOrigin](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/command/CommandOrigin.java) 和 [PermissionSession](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/permission/PermissionSession.java) | 同一棵树、同一次同步操作、同一份本服权限会话。零业务模块也必须订阅 LP 变化、刷新玩家树。执行查询前在读取边界再次复核 |
 | [发行构建脚本](../distribution/build.gradle.kts) | 继续用 `checkMods` 对照编译输出、依赖和 JAR。M8 对照九组 API、广播接口与事件归属。DB12 校验专服运行库的版本、目标平台和摘要。验证漏打及重复打包时给出的诊断能定位类型和模组 |
 
@@ -1209,12 +1209,41 @@ if (result instanceof SnapshotResult.Success success
 
 ## 四条管理查询
 
+### 步骤 5 实施顺序
+
+| 步骤 | 实施与检查 |
+|---|---|
+| 5.1 内置路径 | `CoreCommands` 复用命令树及本服处理对象，零业务模块也能挂载。目录、注册表与生命周期统计不增加虚拟模块 |
+| 5.2 权限与刷新 | 预检、执行、读取分别复核。验证帮助、固定字面量补全、授权变化、重生、切维度、重连和成功重载。首版不在参数建议中枚举模组 ID |
+| 5.3 状态 | `status` 使用整服概览，含健康分布、服务与绑定数、数据库状态。区分无快照、过期和最近发布失败 |
+| 5.4 目录与服务 | `modules` 和 `services` 解析筛选与页码。按服务提供方筛选，保留全部绑定方，标明空集合和未接入模块 |
+| 5.5 指标 | `metrics` 按模块分组，区分本服累计、累计不完整、当前值、未采样、采样失败和过期。Networking 字节数按压缩前载荷解释 |
+| 5.6 反馈 | `CoreCommandOutput` 统一样式和翻页。玩家可悬停查看长字段，控制台及 RCON 保留完整纯文本和翻页命令 |
+| 5.7 验收 | 正式零业务模块组合与隔离多模块组合分别验证 C2、D1、D6、D8，回归 C3 的可见性、授权及重载。保留脱敏日志与制品摘要 |
+
+### 回执格式
+
+四个标题统一为 `LTSX Core - 服务器状态`、`LTSX Core - 模块目录`、`LTSX Core - 服务注册表` 和 `LTSX Core - 运行指标`。以下用格式码表示样式。实际回执用原版字面组件和样式构造，数据中的符号不参与格式解析。
+
+```text
+&fLTSX Core - 模块目录
+&f========================
+&a● &rltsxcore - &e0.1.0
+&r运行状态：&2RUNNING &r｜ &2正常
+&f========================
+第 1 / 1 页 · 共 1 项 · v18423
+```
+
+标题和分隔线为白色，字段名与正文恢复默认样式。正常圆点亮绿，正常状态深绿。数值、引用、版本与降级提示用黄，错误和故障用红，辅助字段、未知及未接入用灰。列表页脚保留页码、总项数及版本，有相邻页时附翻页入口。筛选与翻页示例为 `/ltsx core metrics module ltsxcore page 2`。翻页命令只使用已校验参数并保留当前筛选，每次重新读取并显示实际版本。
+
+玩家可悬停查看本服标识、生成时间、发布状态、模块依赖与耗时、服务完整类型名等。异常和过期警示直接显示。使用原生命令反馈，只向当前来源投递，不增加聊天卡片、网络消息、写操作或新的公共 API。
+
 ### 保留路径与构树
 
 1. 步骤 4 已在声明冻结前登记 `ltsx.core.inspect` 及说明，继续保留 `core`、`ltsxcore` 命名空间。节点登记不修改 LP 的用户和组。业务模块不能抢占路径、覆盖策略或另行登记该节点。
-2. 在 `ModuleManager.registerCommands` 中把内置的 `core` 子树和已有模块子树交给同一次 `CommandTree.install`。所有可执行节点均经绑定器。可用本服内部处理对象适配现有 `RunningModule` 查询，按保留路径解析到相同的权限会话。该对象不参与业务工厂发现、服务登记和模块总数统计。
-3. `ModuleCatalog.hasCommands()` 和传给 `PermissionSession` 的命令开关都要覆盖内置路径。构树只捕获冻结的路由和解析方法，执行时按服务器对象查当前运行中的会话。登录、重生、切维度、LP 变化和成功重载后沿用 P0 的命令树刷新。
-4. P0 正式服在零业务模块时完全不挂 `/ltsx`。P1 接入四条正式命令后，应对获准来源挂载。无权查看任何子路径的玩家仍看不到根。只拥有业务权限时仅显示相应业务路径。P0 的 C3 继续按来源核对可见性。
+2. 在 `ModuleManager.registerCommands` 中把内置的 `core` 子树和已有模块子树交给同一次 `CommandTree.install`。所有可执行节点均经绑定器。[CoreCommands](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/CoreCommands.java) 使用本服独立的 `RunningModule`，按保留路径解析到相同的权限会话。该对象不参与业务工厂发现、服务登记和模块总数统计。
+3. `ModuleCatalog.hasCommands()` 和传给 `PermissionSession` 的命令开关均已覆盖内置路径。构树只捕获冻结的路由和解析方法，执行时按服务器对象查当前运行中的会话。登录、重生、切维度、LP 变化和成功重载后沿用 P0 的命令树刷新。
+4. P0 正式服在零业务模块时完全不挂 `/ltsx`。P1 已为获准来源挂载四条内置命令。无权查看任何子路径的玩家仍看不到根。只拥有业务权限时仅显示相应业务路径。P0 的 C3 继续按来源核对可见性。
 
 ### 来源与授权
 
@@ -1244,6 +1273,29 @@ if (result instanceof SnapshotResult.Success success
 - 每次翻页都重新授权并标记实际读取的版本。若跨版本，重新从同版数据核对，不把多版拼成一份结果。D1 可在隔离工程保持同一次发布结果供四条命令连续读取。
 - 采用 `CommandSourceStack` 原生反馈，成功回执只给请求来源，不转发给其他管理员。有效查询即使列表为空也返回 1，空列表首页明确显示 0 项。授权失败、参数无效或本服尚无快照时不返回成功。发布失败但仍有可读旧版时显示带警示的结果。
 - 回执不含配置值、日志堆栈、玩家明细、权限凭据、原始对象和可执行入口。未授权时只给必要反馈。长文本使用原生字面组件，回执与正文分别观测。
+
+## 步骤 5 验证记录
+
+**2026-12-21 · 5.1–5.7 通过分步验收。** [核心处理器](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/module/CoreCommands.java)和[回执格式化](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/command/CoreCommandOutput.java)已接入。正式包只含核心和既有平台依赖。正式、主工程测试、隔离集成、隔离权限四组成对部署，共 8 份核心 JAR 的 SHA-256 一致。主工程执行 `./gradlew --offline --console=plain build :distribution:assembleTest --rerun-tasks`，13 个任务执行成功，单测为 `NO-SOURCE`。以下检查由仓库外的程序和独立实例执行。
+
+| 验收 | 实测结果 |
+|---|---|
+| C2 · 正式组合 | 同一存档两轮开服，标识不同。每轮均由专服控制台及本机真实 RCON 查询四个视图，重载后无重复挂载。共 1 个核心、0 个业务模块、0 项服务、54 个指标。三页指标逐项排序对账。有效空页成功，10 组无效输入失败，含越界、溢出和错误参数组合 |
+| C2、C3 · 玩家与可见性 | 未授权时无根，只有业务权限时只见业务路径。获准后四条命令均可执行，帮助与补全可用，参数建议不枚举模块。撤权后重放之前成功的 Brigadier 解析结果返回 0，手动输入四条命令均无数据。恢复权限、重载、跨维度、重生、重连后仍可查。另一名无检查权的 OP 收到 0 条查询回执 |
+| 5.6 · 回执 | 检查客户端实际接收组件的颜色、悬停内容和点击事件。按组件携带的命令从 `metrics module ltsxcore` 翻到第 2 页，筛选保留。RCON 完整读回 6,599 B 中文指标页，含 18 条各 95 字的说明与翻页命令 |
+| D1 · 同版对账 | 在服务器线程内连续执行四种视图和两次筛选，均读到 v2，与同次操作直接申请的只读视图相符。4 个模块含 1 个未接入的原生模组，2 项服务、1 条绑定、141 项指标。重复绑定只出现一次，另一服务无绑定。按消费方筛选服务得 0 项 |
+| D1 · 分页边界 | 独立构造 0、1、19、20、21、40、41、127、128 行。三个列表共 27 组核验页码、总数、顺序、末页和翻页事件，越界均拒绝 |
+| D6 · 读取授权 | 检查权单独授予时能查询且不能执行广播路径。业务状态权、广播权分别单独授予时，核心命令与业务处理器中的直接快照读取均被拒绝。另用临时原生入口验证自动函数、方块、矿车无法读取，伪造 RCON、跨线程、旧操作与停服后复用均被拒绝 |
+| D8 · 依赖与故障 | 无表、禁用、配置损坏和启用 SQLite 四种组合可查询。配置中的合成敏感标记未泄漏。隔离组合查询前后两个模块各自的数据库提交数保持 2，服务调用可用。命令只访问内存视图，代码和制品清单无新增管理监听器、线程池或外部依赖 |
+| 故障注入 | 计划 8,348 项超过预算时，四条命令均提示快照不可用，服务仍可调用。已有成功版本时注入发布失败，保留旧版并提示异常，5 秒后标明过期。恢复后警示消失。另核对累计不完整、未采样、上次有效值与样本过期 |
+
+| 制品 | 实测标识 |
+|---|---|
+| 正式发行 ID | `2e3502dbc6021530581a0ba2b912bdfe1c390a669af31c888d8876bac3a13534` |
+| 主工程测试发行 ID | `bd6838aae16dd429b5f07c04b3c06c41aeb0a2313d17be9456bfdb293bc4d738` |
+| 核心 JAR SHA-256 | `5fad9749eab63dfba7f223f432032fc50ac61148fac6b0cb8650a3c3f5c8d469` |
+
+**范围。** 本机回环、离线合成身份、真实 LP。首次密集发送触发原版防刷屏，保持服务器限制，降低测试发送频率后完整复跑通过。翻页验证读取点击事件并执行其中的命令，未模拟鼠标坐标点击。广播权限通过隔离命令验证，真实广播、收件及 Fabric 事件留在步骤 6。脱敏记录见本机 `build/reports/p1-step5.log`，步骤 8 仍需复验全部 86 项。
 
 ## 广播与故障对照
 

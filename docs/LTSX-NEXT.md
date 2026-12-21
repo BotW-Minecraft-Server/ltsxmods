@@ -430,7 +430,7 @@ sequenceDiagram
 
 ### 命令、来源和消息
 
-**P0 步骤 6.5 已接入原生命令来源。** 模块从 `registration.lifecycle(...)` 取得 `ModuleCommands<M>`。没有模块声明命令时不挂空根。下列方法均来自 `CommandPolicy`。参见[模块示例](../modules/README.md#声明命令与权限)和[原生来源与函数](LTSXCORE-P0.md#原生来源与函数)。
+**P0 步骤 6.5 已接入原生命令来源。** 模块从 `registration.lifecycle(...)` 取得 `ModuleCommands<M>`。P1 步骤 5 已接通内置查询，零业务模块时也注册命令。没有可用子路径的玩家看不到根。下列方法均来自 `CommandPolicy`。参见[模块示例](../modules/README.md#声明命令与权限)和[原生来源与函数](LTSXCORE-P0.md#原生来源与函数)。
 
 - `player(node)` 只允许 LP 授权的玩家。
 - `playerAndConsole(node)` 另允许本机专服控制台和 RCON。`console()` 只允许这两种控制台。
@@ -452,7 +452,7 @@ ltsxcore 通过 [Fabric 26.1 的 `CommandRegistrationCallback`](https://raw.gith
 | `/ltsx core services` | 同上 | 本服已登记的服务类型、提供模块和已绑定模块。尚无绑定方时显示空列表 |
 | `/ltsx core metrics` | 同上 | 按模块列出指标名、含义、单位、数值与新鲜度 |
 
-四条核心查询命令计划在 P1 统一调用 Management，返回开服标识和实际读取的快照版本供核对，长列表按模块分页。`ltsx.assistant.status` 只允许查询业务状态，不能通过它取得核心诊断数据。首阶段不提供管理写命令。
+[四条核心查询](LTSXCORE-P1.md#四条管理查询)统一读取 Management 快照，返回开服标识和实际版本。列表接受 `[module <modId>] [page <n>]`，每页最多 20 项。每次翻页都复核授权。`ltsx.assistant.status` 只允许查询业务状态，不能通过它取得核心诊断数据。首阶段不提供管理写命令。
 
 - 每条命令显式声明来源策略，所有玩家路径必须指定节点。`/ltsx core` 是 `ltsxcore` 保留的管理命令路径，其他模块不得占用。路径冲突或引用未登记节点时在构树前失败。帮助与补全遵循同一策略，执行时始终重新判断。
 - 命令回执直接使用 `CommandSourceStack` 的原生反馈方法。玩家消息直接使用 `ServerPlayer` 和 `Component`。自由文本广播按字面文本构造消息。回执、欢迎消息和广播正文分别计数，命令成功反馈不向其他管理员转发。

@@ -21,7 +21,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 在两个终端分别启动专服和客户端，也可以在 IDEA 重新加载 Gradle 后使用根工程的 **Minecraft Server** 和 **Minecraft Client** 配置。首次启动专服按 Minecraft 提示处理 [EULA](https://www.minecraft.net/eula)。仅本机调试时在 `run/server/server.properties` 中设置 `server-ip=127.0.0.1`，客户端连接该文件中 `server-port` 指定的端口。停服时在专服控制台输入 `stop`。
 
-模块声明命令后，核心将它挂在 `/ltsx <modId>` 下。无命令时不挂空根。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `LtsxPerm` 登记和复核节点，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
+核心默认提供 `/ltsx core`，模块声明的命令挂在 `/ltsx <modId>` 下。当前来源没有可用子命令时隐藏相应前缀。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `LtsxPerm` 登记和复核节点，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
 
 本机专服控制台和 RCON 共用控制台策略，来源分别记录。命令方块、命令方块矿车和数据包函数只可使用显式声明原生权限等级的命令。具体规则见[命令接入](docs/LTSXCORE-P0.md#命令接入)。示例命令只在[隔离工程](docs/LTSXCORE-P0.md#原生命令验证记录)中注册。
 
@@ -72,7 +72,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 `ltsxcore` 分两批交付 **9 组公共 API**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
-- **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)和[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录) 的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。下一步接入[四条核心查询命令](docs/LTSXCORE-P1.md#四条管理查询)。
+- **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。下一步在隔离组合联验欢迎消息、广播、事件与管理指标。
 
 模块在自己的 `onStart` 调用 `runtime.config().request("main", AssistantConfig.class, AssistantConfig::new)`。核心管理 `config/ltsx/<modId>/main.json`，同一个文件可以包含开关、范围、区间、枚举、列表和嵌套分类。运行期只读内存，完整示例见[配置类与模块接入](docs/LTSXCORE-P1.md#模块接入示例)。
 
@@ -82,7 +82,7 @@ P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过�
 
 模块通过 [registration.networking() 和 runtime.networking()](modules/README.md#网络通信) 声明消息、绑定接收器并收发。发行握手和聊天已经接入，客户端与专服需要同步升级。流量快照按模块和方向统计压缩前载荷，保留[直发基线](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)。
 
-P1 计划向本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家提供 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。四条命令从同一份只读快照读取数据。业务暂停不改变绑定关系，快照发布失败不影响模块调用。第一阶段的管理功能仅供查询，无需部署外部面板。
+本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家可使用[四条只读查询](docs/LTSXCORE-P1.md#四条管理查询)，包括 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。列表支持 `[module <modId>] [page <n>]`，例如 `/ltsx core metrics module ltsxcore page 2`。每页最多 20 项，翻页时重新授权并标明实际读取的快照版本。业务暂停不改变绑定关系，快照发布失败不影响模块调用。第一阶段的管理功能仅供查询，无需部署外部面板。
 
 在隔离工程中使用临时提供方、调用方和测试方块验证原生类型、服务绑定、分端加载与会话失效。另测 Fabric Event 的生命周期、回调线程与异常隔离。以广播为例，直接调用和跨模块转调均检查 `ltsx.assistant.broadcast`。机械动力单独验收，第一阶段无需安装 Create-Fly。
 

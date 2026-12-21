@@ -316,6 +316,21 @@ private float slideTop(float bottom, float height, boolean open) {
 
 ## 声明命令与权限
 
+### 查询本服运行状态
+
+本机专服控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家可用以下[内置命令](../docs/LTSXCORE-P1.md#四条管理查询)。示例中的 `logica` 换成实际安装的模组 ID。业务模块无需注册查询命令。
+
+```text
+/ltsx core status
+/ltsx core modules module logica
+/ltsx core services module logica
+/ltsx core metrics module ltsxcore page 2
+```
+
+三个列表都可省略筛选，直接指定 `page 2` 或查看第一页。服务按提供方筛选。玩家可悬停查看完整发行标识、模块依赖与耗时、服务类型和采样时间。控制台以纯文本输出。每页最多 20 项，核对多页时请检查开服标识和快照版本。检查权不授予业务操作，授权、重连和成功重载后命令树按当前来源刷新。
+
+### 声明业务命令
+
 每条面向玩家的 LTSX 命令必须指定权限节点。模块通过[权限 API](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/permission/)登记节点，使用[命令 API](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/command/)声明路径。只有 `ltsxcore` 对接 LuckPerms（LP），模块不直接依赖 LP。
 
 | `CommandPolicy` 工厂方法 | 玩家 | 本机专服控制台和 RCON | 命令方块、命令方块矿车、自动函数 | 可编入函数 |
