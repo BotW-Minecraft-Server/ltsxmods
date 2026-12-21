@@ -3,12 +3,15 @@ package link.botwmcs.ltsxcore.module;
 import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
 import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
+import link.botwmcs.ltsxcore.api.management.ModuleManagement;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 import link.botwmcs.ltsxcore.config.ConfigManager;
 import link.botwmcs.ltsxcore.database.DatabaseManager;
+import link.botwmcs.ltsxcore.management.ManagementSession;
+import link.botwmcs.ltsxcore.management.ModuleReport;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import link.botwmcs.ltsxcore.service.ServiceTable;
 import net.minecraft.server.MinecraftServer;
@@ -32,6 +35,7 @@ final class ModuleSession {
 
     private final UUID serverId = UUID.randomUUID();
     private final ServiceTable services = new ServiceTable(serverId);
+    private final ManagementSession management = new ManagementSession(serverId);
     private final ConfigManager configs;
     private final DatabaseManager database;
     private final ModuleDirectory directory;
@@ -47,7 +51,8 @@ final class ModuleSession {
     }
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
-                           LtsxPerm permissions, ModuleConfig config, ModuleDatabase database) implements ModuleRuntime {
+                           LtsxPerm permissions, ModuleConfig config, ModuleDatabase database,
+                           ModuleManagement management) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
     }
@@ -72,23 +77,19 @@ final class ModuleSession {
                 if (previous != null) throw new IllegalStateException("Lifecycle instance shared with " + previous);
 
                 step = "onStart";
-                services.onStart(id, registry -> {
-                    // 在进入回调前登记清理责任，包括只完成部分初始化的对象。
-                    var view = permissions.forModule(module.id());
-                    started.put(module.id(), new RunningModule(instance, permissions, view));
-                    configs.onStart(module.id(), config -> database.onStart(module.id(), db ->
-                            instance.onStart(server, new Context(module.id(), this, registry, view, config, db))));
-                });
+                startModule(server, id, instance);
                 directory.started(id, System.nanoTime() - before);
             }
 
             phase = Phase.BINDING;
+            id = LtsxCore.MOD_ID;
+            step = "management.freeze";
+            management.freeze();
             step = "onReady";
             for (var module : started.entrySet()) {
                 id = module.getKey();
                 long before = System.nanoTime();
-                services.onReady(id, () -> configs.onReady(module.getKey(), () ->
-                        database.onReady(module.getKey(), module.getValue().instance()::onReady)));
+                readyModule(id, module.getValue().instance());
                 directory.ready(id, System.nanoTime() - before);
             }
             id = LtsxCore.MOD_ID;
@@ -100,6 +101,8 @@ final class ModuleSession {
             configs.start();
             step = "database.start";
             database.start();
+            step = "management.start";
+            management.start();
             directory.running();
             phase = Phase.RUNNING;
         } catch (RuntimeException | Error cause) {
@@ -116,6 +119,30 @@ final class ModuleSession {
         } catch (RuntimeException failure) {
             LOGGER.warn("Server {} running, directory report unavailable ({})", serverId, failure.getClass().getName());
         }
+    }
+
+    private void startModule(MinecraftServer server, String id, ModuleLifecycle instance) {
+        services.onStart(id, registry ->
+                configs.onStart(id, config ->
+                database.onStart(id, db ->
+                management.onStart(id, reports -> {
+                    var view = permissions.forModule(id);
+                    var context = new Context(id, this, registry, view, config, db, reports);
+                    // 所有入口校验完成后再登记。onStart 中途失败仍需清理。
+                    started.put(id, new RunningModule(instance, permissions, view));
+                    instance.onStart(server, context);
+                }))));
+    }
+
+    private void readyModule(String id, ModuleLifecycle instance) {
+        services.onReady(id, () ->
+                configs.onReady(id, () ->
+                database.onReady(id, () ->
+                management.onReady(id, instance::onReady))));
+    }
+
+    List<ModuleReport> managementReports() {
+        return management.reports();
     }
 
     List<ModuleDirectory.ModuleDescription> moduleDescriptions() {
@@ -143,6 +170,10 @@ final class ModuleSession {
         for (var service : bindings) {
             LOGGER.debug("LTSX service {} provider={} bound={}", service.typeName(),
                     service.providerId(), service.boundModuleIds());
+        }
+        for (var report : managementReports()) {
+            LOGGER.info("LTSX management {} health={} metrics={}", report.moduleId(), report.health(),
+                    report.metrics().size());
         }
         LOGGER.info("Server {} running with {} LTSX modules ({} managed), {} services, {} bindings",
                 serverId, modules.size(), started.size(), bindings.size(),
@@ -172,6 +203,7 @@ final class ModuleSession {
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
+        management.close();
         directory.stopping();
         database.stopping();
         closePermissions();
@@ -198,6 +230,7 @@ final class ModuleSession {
 
     private void closeModules(Throwable startupFailure) {
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
+        management.close();
         directory.stopping();
         closePermissions();
         database.close();
