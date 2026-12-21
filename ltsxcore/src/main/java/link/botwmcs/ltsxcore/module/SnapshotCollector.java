@@ -9,6 +9,7 @@ import link.botwmcs.ltsxcore.management.ManagementSession;
 import link.botwmcs.ltsxcore.management.ModuleReport;
 import link.botwmcs.ltsxcore.module.ServerSnapshot.Measurement;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
+import link.botwmcs.ltsxcore.networking.NetworkMetrics;
 import link.botwmcs.ltsxcore.service.ServiceTable;
 
 import java.time.Duration;
@@ -24,7 +25,7 @@ import java.util.function.IntSupplier;
 
 /** 只在发布时使用的本服数据源，不保存在快照或查询结果中。 */
 record SnapshotCollector(ModuleDirectory directory, ServiceTable services, ManagementSession reports,
-                         PermissionSession permissions, DatabaseManager database, IntSupplier online)
+                         PermissionSession permissions, DatabaseManager database, NetworkMetrics network, IntSupplier online)
         implements SnapshotPublisher.Source {
     private static final int CORE_METRICS = 6 + PermissionSession.Check.values().length
             * PermissionResult.Status.values().length;
@@ -34,7 +35,7 @@ record SnapshotCollector(ModuleDirectory directory, ServiceTable services, Manag
     public ServerSnapshot collect(SnapshotPublisher.Budget budget, Instant timestamp, long now, Duration uptime) {
         var state = database.state();
         boolean hasWorker = state == DatabaseState.ACTIVE || state == DatabaseState.UNAVAILABLE;
-        int coreSize = CORE_METRICS + (hasWorker ? reports.moduleCount() * DATABASE_METRICS : 0);
+        int coreSize = CORE_METRICS + network.metricCount() + (hasWorker ? reports.moduleCount() * DATABASE_METRICS : 0);
         int serviceSize = services.descriptionSize();
         budget.plan(directory.size() + serviceSize + reports.metricCount() + coreSize);
 
@@ -77,6 +78,13 @@ record SnapshotCollector(ModuleDirectory directory, ServiceTable services, Manag
         var overview = new Overview(uptime, online.getAsInt(), modules.size(), unmanaged, health,
                 bindings.size(), bound, state);
         addCore(metrics, overview, timestamp, now);
+        network.forEach((key, stats) -> {
+            networkCounter(metrics, key, "messages", "条", "受理载荷", stats.messages());
+            networkCounter(metrics, key, "bytes", "B", "受理载荷字节", stats.bytes());
+            networkCounter(metrics, key, "rejected", "次", "拒绝或分发异常", stats.rejected());
+            networkCounter(metrics, key, "limited", "次", "流量限制", stats.limited());
+            networkCounter(metrics, key, "decode_failures", "次", "解码失败", stats.decodeFailures());
+        });
         budget.account(metrics.size() - reports.metricCount());
         modules.sort(Comparator.comparing(ModuleInfo::id));
         metrics.sort(Comparator.comparing(Measurement::owner).thenComparing(m -> m.reading().definition().name()));
@@ -117,6 +125,13 @@ record SnapshotCollector(ModuleDirectory directory, ServiceTable services, Manag
         counter(metrics, prefix + "unknown", "结果未知", stats.unknown());
         gauge(metrics, prefix + "queued", "项", "等待执行的请求", stats.queued(), time, now);
         gauge(metrics, prefix + "outstanding", "项", "等待和执行中的请求", stats.outstanding(), time, now);
+    }
+
+    private static void networkCounter(List<Measurement> metrics, NetworkMetrics.Key key, String suffix,
+                                       String unit, String description, long value) {
+        var name = "network." + key.channel() + "." + suffix;
+        var definition = new ModuleReport.Definition(name, unit, description);
+        metrics.add(new Measurement(key.owner(), new ModuleReport.CounterValue(definition, value, false)));
     }
 
     private static void counter(List<Measurement> metrics, String name, String description, long value) {

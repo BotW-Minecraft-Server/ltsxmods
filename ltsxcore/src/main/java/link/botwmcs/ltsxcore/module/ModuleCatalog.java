@@ -9,7 +9,11 @@ import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRegistration;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.permission.PermissionResult;
+import link.botwmcs.ltsxcore.chat.network.ChatPayloads;
 import link.botwmcs.ltsxcore.command.CommandTree;
+import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
+import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
+import link.botwmcs.ltsxcore.networking.NetworkRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModDependency;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,13 +30,13 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** 进程级声明。先核对全部入口及来源，再执行声明，只有整批成功才发布工厂。 */
-record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) {
+record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, NetworkRegistry network) {
     private static final String KEY = "ltsx:module";
     private static final Set<String> PLATFORM = Set.of("fabric-api", "luckperms", "fabric-permission-api-v1");
 
     record Entry(String id, String name, String version, String definition, Supplier<LtsxModule> load) {}
     record Definition(String id, String name, String version, Supplier<? extends ModuleLifecycle> factory,
-                      List<CommandTree.Route<?>> commands) {}
+                      List<CommandTree.Route<?>> commands, List<NetworkMessage<?>> messages) {}
 
     boolean hasCommands() {
         return modules.stream().anyMatch(module -> !module.commands().isEmpty());
@@ -118,7 +122,8 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
                 });
             }
         }
-        return new ModuleCatalog(modules, Map.copyOf(nodes));
+        return new ModuleCatalog(modules, Map.copyOf(nodes), new NetworkRegistry(ChatPayloads.ALL,
+                modules.stream().flatMap(module -> module.messages().stream()).toList()));
     }
 
     private static Definition register(Entry entry, Map<String, String> nodes) {
@@ -131,7 +136,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
                 throw new IllegalStateException("Missing lifecycle factory");
             }
             return new Definition(entry.id(), entry.name(), entry.version(), registration.factory,
-                    List.copyOf(registration.commands.values()));
+                    List.copyOf(registration.commands.values()), List.copyOf(registration.messages.values()));
         } catch (RuntimeException | Error failure) {
             throw new IllegalStateException("Failed to register " + KEY + " " + entry.id()
                     + " (" + entry.definition() + ")", failure);
@@ -145,6 +150,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
         private final Map<String, String> nodes;
         private final Thread owner = Thread.currentThread();
         private final Map<String, CommandTree.Route<?>> commands = new LinkedHashMap<>();
+        private final Map<String, NetworkMessage<?>> messages = new LinkedHashMap<>();
         private boolean closed;
         private IllegalStateException failure;
         private Supplier<? extends ModuleLifecycle> factory;
@@ -164,6 +170,20 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions) 
         private IllegalStateException reject(String reason) {
             failure = new IllegalStateException(moduleId + ": " + reason);
             return failure;
+        }
+
+        @Override
+        public NetworkRegistration networking() {
+            checkOpen();
+            return message -> {
+                checkOpen();
+                if (message == null || !moduleId.equals(message.id().getNamespace())) {
+                    throw reject("Invalid network namespace for " + moduleId);
+                }
+                if (messages.putIfAbsent(message.direction() + "/" + message.id(), message) != null) {
+                    throw reject("Duplicate network channel " + message.id());
+                }
+            };
         }
 
         @Override

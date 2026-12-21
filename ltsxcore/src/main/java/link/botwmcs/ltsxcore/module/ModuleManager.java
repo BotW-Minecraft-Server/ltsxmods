@@ -2,7 +2,9 @@ package link.botwmcs.ltsxcore.module;
 
 import com.mojang.brigadier.CommandDispatcher;
 import link.botwmcs.ltsxcore.LtsxCore;
-import link.botwmcs.ltsxcore.chat.ServerChatSession;
+import link.botwmcs.ltsxcore.networking.NetworkMetrics;
+import link.botwmcs.ltsxcore.networking.NetworkRegistry;
+import link.botwmcs.ltsxcore.networking.NetworkSession;
 import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import net.fabricmc.loader.api.FabricLoader;
@@ -62,11 +64,19 @@ public final class ModuleManager {
         if (permissions != null) callback.accept(permissions);
     }
 
-    public void chat(MinecraftServer server, Consumer<ServerChatSession> callback) {
+    public NetworkRegistry registry() { return catalog.network(); }
+
+    public NetworkSession networking(MinecraftServer server) {
         checkThread(server);
         var session = sessions.get(server);
-        var chat = session == null ? null : session.chat();
-        if (chat != null) callback.accept(chat);
+        return session == null ? null : session.networking();
+    }
+
+    /** 配置阶段可能位于网络线程，仅取已发布的计数器。 */
+    public NetworkMetrics networkMetrics(MinecraftServer server) {
+        var session = sessions.get(server);
+        var network = session == null ? null : session.networking();
+        return network == null ? null : network.metrics();
     }
 
     public void starting(MinecraftServer server) {

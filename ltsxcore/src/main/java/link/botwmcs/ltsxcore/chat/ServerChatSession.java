@@ -14,10 +14,10 @@ import link.botwmcs.ltsxcore.api.chat.ModuleChat;
 import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads.Status;
-import link.botwmcs.ltsxcore.module.ModuleManager;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import link.botwmcs.ltsxcore.LtsxCore;
+import link.botwmcs.ltsxcore.api.networking.NetworkSendResult;
+import link.botwmcs.ltsxcore.networking.NetworkSession;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -31,22 +31,28 @@ public final class ServerChatSession {
     private static final int MAX_ACTIVE = 100, ACK_TICKS = 600, IDLE_TICKS = 12000;
     private final Map<String, ModuleChatImpl> modules = new HashMap<>();
     private final Map<UUID, Peer> peers = new HashMap<>();
+    private final NetworkSession network;
     private MinecraftServer server;
     private boolean running;
     private long ticks;
 
-    public ServerChatSession(MinecraftServer server) {
+    public ServerChatSession(MinecraftServer server, NetworkSession network) {
         this.server = server;
+        this.network = network;
     }
 
-    public static void register(ModuleManager modules) {
-        ChatPayloads.register();
-        if (!ServerPlayNetworking.registerGlobalReceiver(Status.TYPE, (packet, context) ->
-                modules.chat(context.server(), chat -> chat.status(context.player(), packet)))
-                || !ServerPlayNetworking.registerGlobalReceiver(ChatPayloads.Action.TYPE, (packet, context) ->
-                modules.chat(context.server(), chat -> chat.action(context.player(), packet)))) {
-            throw new IllegalStateException("Duplicate LTSX chat receiver");
-        }
+    public void bind() {
+        network.bindShared(ChatPayloads.STATUS, (player, packet) -> owner(player, packet.id()),
+                (ctx, packet) -> status(ctx.player(), packet));
+        network.bindShared(ChatPayloads.ACTION, (player, packet) -> owner(player, packet.id()),
+                (ctx, packet) -> action(ctx.player(), packet));
+    }
+
+    /** 归属来自服务端的消息记录，未知 ID 不能向任意模块记账。 */
+    private String owner(ServerPlayer player, ChatMessageId id) {
+        var peer = sender(player);
+        var entry = peer == null ? null : peer.messages.get(id);
+        return entry == null ? LtsxCore.MOD_ID : entry.moduleId();
     }
 
     public void onStart(String id, Consumer<ModuleChat> start) {
@@ -68,38 +74,34 @@ public final class ServerChatSession {
     }
 
     private boolean current(ServerPlayer player) {
-        return server.getPlayerList().getPlayer(player.getUUID()) == player
-                && player.connection != null && player.connection.player == player && player.connection.isAcceptingMessages();
+        return network.current(player);
     }
 
-    private static final class Peer {
+    private final class Peer {
         final ServerGamePacketListenerImpl listener;
-        final UUID connectionId = UUID.randomUUID();
+        final UUID connectionId;
         final LinkedHashMap<ChatMessageId, SentChatEntry> messages = new LinkedHashMap<>();
         long sequence;
-        int sends, actions, reports;
 
-        Peer(ServerGamePacketListenerImpl listener) { this.listener = listener; }
+        Peer(ServerGamePacketListenerImpl listener) {
+            this.listener = listener;
+            connectionId = network.connectionId(listener.player);
+        }
 
         void close() {
             messages.values().forEach(entry -> entry.finish(ChatDeliveryStatus.DISCONNECTED));
             messages.clear();
         }
 
-        boolean transmit(CustomPacketPayload payload) {
-            try {
-                ServerPlayNetworking.send(listener.player, payload);
-                return true;
-            } catch (RuntimeException failure) {
-                LOG.warn("Chat send failed with {}", failure.getClass().getName());
-                return false;
-            }
+        boolean notifyRemoval(SentChatEntry entry) {
+            return network.sendShared(listener.player, entry.moduleId(), ChatPayloads.REMOVE, ChatPayloads.REMOVE,
+                    () -> new ChatPayloads.Remove(entry.id(), entry.revision() + 1)) == NetworkSendResult.SENT;
         }
 
         void retire(SentChatEntry entry, ChatDeliveryStatus terminal, boolean notify) {
             if (!messages.remove(entry.id(), entry)) return;
             entry.finish(terminal);
-            if (notify) transmit(new ChatPayloads.Remove(entry.id(), entry.revision() + 1));
+            if (notify) notifyRemoval(entry);
         }
     }
 
@@ -107,9 +109,9 @@ public final class ServerChatSession {
         if (!running) return Failure.NOT_RUNNING;
         checkThread();
         if (!current(player)) return Failure.DISCONNECTED;
-        if (!ServerPlayNetworking.canSend(player, ChatPayloads.Add.TYPE)
-                || !ServerPlayNetworking.canSend(player, ChatPayloads.Replace.TYPE)
-                || !ServerPlayNetworking.canSend(player, ChatPayloads.Remove.TYPE)) return Failure.UNSUPPORTED;
+        if (!network.supports(player, ChatPayloads.REPLACE) || !network.supports(player, ChatPayloads.REMOVE)) {
+            return Failure.UNSUPPORTED;
+        }
         UUID recipient = player.getUUID();
         var peer = peers.get(recipient);
         if (peer == null || peer.listener != player.connection) {
@@ -117,29 +119,37 @@ public final class ServerChatSession {
             peer = new Peer(player.connection);
             peers.put(recipient, peer);
         }
-        if (++peer.sends > 64) return Failure.RATE_LIMITED;
-        var encoded = prepare(owner, factory);
-        if (encoded == null) return Failure.INVALID_CONTENT;
-        var id = new ChatMessageId(peer.connectionId, ++peer.sequence);
-        if (!peer.transmit(new ChatPayloads.Add(id, owner, encoded.bytes))) return Failure.DISCONNECTED;
+        var target = peer;
+        var prepared = new Prepared();
+        var result = network.sendShared(player, owner, ChatPayloads.ADD, ChatPayloads.ADD, () -> {
+            byte[] body = prepared.encode(factory);
+            // 卡片编码可能重入投递，按实际交给网络层的顺序分配序号。
+            prepared.id = new ChatMessageId(target.connectionId, ++target.sequence);
+            return new ChatPayloads.Add(prepared.id, owner, body);
+        });
+        if (result != NetworkSendResult.SENT) return switch (result) {
+            case NOT_RUNNING -> Failure.NOT_RUNNING;
+            case UNSUPPORTED -> Failure.UNSUPPORTED;
+            case RATE_LIMITED -> Failure.RATE_LIMITED;
+            case INVALID_CONTENT -> Failure.INVALID_CONTENT;
+            default -> Failure.DISCONNECTED;
+        };
         if (peer.messages.size() >= MAX_ACTIVE) {
             peer.retire(peer.messages.firstEntry().getValue(), ChatDeliveryStatus.EXPIRED, true);
         }
-        var entry = new SentChatEntry(this, id, owner, recipient);
-        entry.sent(encoded.content, ticks + ACK_TICKS);
-        peer.messages.put(id, entry);
+        var entry = new SentChatEntry(this, prepared.id, owner, recipient);
+        entry.sent(prepared.content, ticks + ACK_TICKS);
+        peer.messages.put(prepared.id, entry);
         return new ChatSendResult.Sent(entry);
     }
 
-    private record Encoded(ChatCodecs.Content content, byte[] bytes) {}
+    private final class Prepared {
+        private ChatCodecs.Content content;
+        private ChatMessageId id;
 
-    private @Nullable Encoded prepare(String owner, Supplier<ChatCodecs.Content> factory) {
-        try {
-            var content = factory.get();
-            return new Encoded(content, ChatCodecs.encodeBody(registries(), content));
-        } catch (RuntimeException failure) {
-            LOG.warn("Rejected chat content from {} ({})", owner, failure.getClass().getName());
-            return null;
+        byte[] encode(Supplier<ChatCodecs.Content> factory) {
+            content = factory.get();
+            return ChatCodecs.encodeBody(registries(), content);
         }
     }
 
@@ -156,19 +166,23 @@ public final class ServerChatSession {
 
     boolean replace(SentChatEntry entry, Supplier<ChatCodecs.Content> factory) {
         var peer = active(entry);
-        if (peer == null || ++peer.sends > 64) return false;
+        if (peer == null) return false;
         long revision = entry.revision();
-        var encoded = prepare(entry.moduleId(), factory);
-        if (encoded == null || revision != entry.revision() || active(entry) != peer) return false;
-        if (!peer.transmit(new ChatPayloads.Replace(entry.id(), revision + 1, encoded.bytes))) return false;
-        entry.sent(encoded.content, ticks + ACK_TICKS);
+        var prepared = new Prepared();
+        var result = network.sendShared(peer.listener.player, entry.moduleId(), ChatPayloads.REPLACE, ChatPayloads.ADD, () -> {
+            var body = prepared.encode(factory);
+            if (revision != entry.revision() || active(entry) != peer) throw new IllegalStateException("Stale edit");
+            return new ChatPayloads.Replace(entry.id(), revision + 1, body);
+        });
+        if (result != NetworkSendResult.SENT) return false;
+        entry.sent(prepared.content, ticks + ACK_TICKS);
         return true;
     }
 
     boolean remove(SentChatEntry entry) {
         var peer = active(entry);
         if (peer == null) return false;
-        if (!peer.transmit(new ChatPayloads.Remove(entry.id(), entry.revision() + 1))) return false;
+        if (!peer.notifyRemoval(entry)) return false;
         peer.retire(entry, ChatDeliveryStatus.REMOVED, false);
         return true;
     }
@@ -180,7 +194,7 @@ public final class ServerChatSession {
 
     private void status(ServerPlayer player, Status packet) {
         var peer = sender(player);
-        if (peer == null || ++peer.reports > 256) return;
+        if (peer == null) return;
         var entry = peer.messages.get(packet.id());
         if (entry == null || entry.revision() != packet.revision()) return;
         switch (packet.result()) {
@@ -196,7 +210,7 @@ public final class ServerChatSession {
 
     private void action(ServerPlayer player, ChatPayloads.Action packet) {
         var peer = sender(player);
-        if (peer == null || ++peer.actions > 16) return;
+        if (peer == null) return;
         var entry = peer.messages.get(packet.id());
         if (entry == null || entry.status != ChatDeliveryStatus.DISPLAYED || entry.card == null
                 || entry.revision() != packet.revision() || entry.consumed) return;
@@ -225,14 +239,13 @@ public final class ServerChatSession {
                 peer.close();
                 continue;
             }
-            peer.sends = peer.actions = peer.reports = 0;
             var messages = peer.messages.values().iterator();
             while (messages.hasNext()) {
                 var entry = messages.next();
                 if (ticks < entry.deadline) continue;
                 messages.remove();
                 entry.finish(ChatDeliveryStatus.EXPIRED);
-                peer.transmit(new ChatPayloads.Remove(entry.id(), entry.revision() + 1));
+                peer.notifyRemoval(entry);
             }
         }
     }

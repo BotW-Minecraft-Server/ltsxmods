@@ -12,7 +12,7 @@ public interface ActionContext {
 
     Source source();
 
-    /** 命令所属模块。 */
+    /** 命令或网络请求所属模块。 */
     String moduleId();
 
     /** 仅当发起者是玩家时提供。切换执行实体不会改变此值。 */

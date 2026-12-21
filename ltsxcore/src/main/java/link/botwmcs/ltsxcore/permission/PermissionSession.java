@@ -5,6 +5,7 @@ import link.botwmcs.ltsxcore.api.command.CommandPolicy;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.permission.PermissionResult;
 import link.botwmcs.ltsxcore.command.CommandOrigin;
+import link.botwmcs.ltsxcore.networking.NetworkSession;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -45,10 +46,12 @@ public final class PermissionSession implements AutoCloseable {
         return expected != null && expected.isSameThread() && running && server == expected;
     }
 
-    public void join(ServerGamePacketListenerImpl connection) {
+    public Login join(ServerGamePacketListenerImpl connection) {
         var id = connection.player.getUUID();
-        logins.put(id, new Login(connection));
+        var login = new Login(connection);
+        logins.put(id, login);
         if (hasCommands) pending.add(id);
+        return login;
     }
 
     public void disconnect(ServerGamePacketListenerImpl connection) {
@@ -130,12 +133,18 @@ public final class PermissionSession implements AutoCloseable {
 
             @Override
             public PermissionResult check(ActionContext action, String node) {
-                return check(CommandOrigin.activePlayer(action, PermissionSession.this), node);
+                var sender = NetworkSession.activePlayer(action, PermissionSession.this);
+                return check(sender != null ? sender : CommandOrigin.activePlayer(action, PermissionSession.this), node);
             }
 
             @Override
             public PermissionResult checkPolicy(ActionContext action, CommandPolicy policy) {
                 policy.playerNode().ifPresent(this::requireNode);
+                var sender = NetworkSession.activePlayer(action, PermissionSession.this);
+                if (sender != null) {
+                    return recordDecision(Check.OPERATION, policy.playerNode()
+                            .map(node -> evaluatePlayer(sender, node)).orElse(PermissionResult.DENY));
+                }
                 return recordDecision(Check.OPERATION, CommandOrigin.checkPolicy(action, policy, PermissionSession.this));
             }
         };

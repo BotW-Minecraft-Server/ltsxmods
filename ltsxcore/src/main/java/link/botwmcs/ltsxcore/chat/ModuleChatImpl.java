@@ -10,6 +10,7 @@ import link.botwmcs.ltsxcore.api.chat.ChatSendResult;
 import link.botwmcs.ltsxcore.api.chat.LtsxChatText;
 import link.botwmcs.ltsxcore.api.chat.ModuleChat;
 import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
+import link.botwmcs.ltsxcore.networking.NetworkCodecs;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -20,8 +21,8 @@ final class ModuleChatImpl implements ModuleChat {
     private record Binding<D, A>(ChatCardDefinition<D, A> definition, @Nullable ChatCardAction<D, A> handler) {
         void invoke(ServerPlayer player, SentChatEntry handle, byte[] state, byte[] request) {
             var registry = player.registryAccess();
-            var action = ChatCodecs.decode(registry, request, definition.actionCodec());
-            var data = ChatCodecs.decode(registry, state, definition.dataCodec());
+            var action = NetworkCodecs.decode(registry, request, definition.actionCodec());
+            var data = NetworkCodecs.decode(registry, state, definition.dataCodec());
             // Reject malformed requests without spending a click. Reserve before entering module code.
             handle.consumed = true;
             handler.handle(new ChatCardActionContext<>(player, handle, data), action);
@@ -76,7 +77,7 @@ final class ModuleChatImpl implements ModuleChat {
         if (binding == null || binding.definition != definition) {
             throw new IllegalArgumentException("Unregistered card " + definition.id() + " for " + owner);
         }
-        return new ChatCodecs.Card(definition.id(), ChatCodecs.encode(session.registries(), ChatCodecs.MAX_CARD,
+        return new ChatCodecs.Card(definition.id(), NetworkCodecs.encode(session.registries(), ChatCodecs.MAX_CARD,
                 definition.dataCodec(), data));
     }
 

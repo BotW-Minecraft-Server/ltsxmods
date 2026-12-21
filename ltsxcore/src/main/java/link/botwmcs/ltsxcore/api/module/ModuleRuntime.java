@@ -7,6 +7,7 @@ import link.botwmcs.ltsxcore.api.database.ModuleDatabase;
 import link.botwmcs.ltsxcore.api.management.ModuleManagement;
 import link.botwmcs.ltsxcore.api.management.SnapshotResult;
 import link.botwmcs.ltsxcore.api.management.SnapshotScope;
+import link.botwmcs.ltsxcore.api.networking.ModuleNetworking;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 
@@ -14,6 +15,9 @@ import java.util.UUID;
 
 /** 核心为每个模块和每次开服签发的上下文，停止后不会重新生效。 */
 public interface ModuleRuntime {
+    /** 本服网络入口，onStart 绑定接收器，运行中收发。 */
+    ModuleNetworking networking();
+
     /** 来自 Fabric 入口提供者的模组 ID。 */
     String moduleId();
 

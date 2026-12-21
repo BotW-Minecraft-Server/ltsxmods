@@ -1,12 +1,16 @@
 package link.botwmcs.ltsxcore.api.module;
 
 import link.botwmcs.ltsxcore.api.command.ModuleCommands;
+import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
 import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
 
 import java.util.function.Supplier;
 
 /** 只在当前模块的 {@link LtsxModule#register} 回调内可写。 */
 public interface ModuleRegistration {
+    /** 在声明期登记本模块的 Play 消息。 */
+    NetworkRegistration networking();
+
     /** 在当前声明回调中登记本模块拥有的权限节点。 */
     LtsxPerm permissions();
 

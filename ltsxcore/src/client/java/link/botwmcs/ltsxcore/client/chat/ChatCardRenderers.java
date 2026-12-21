@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import link.botwmcs.ltsxcore.api.chat.ChatCardDefinition;
-import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
+import link.botwmcs.ltsxcore.networking.NetworkCodecs;
 import link.botwmcs.ltsxcore.client.api.chat.ChatCardRenderer;
 import link.botwmcs.ltsxcore.client.api.chat.ChatLine;
 import net.minecraft.core.RegistryAccess;
@@ -17,7 +17,7 @@ public final class ChatCardRenderers {
 
     record Binding<D>(ChatCardDefinition<D, ?> definition, ChatCardRenderer<D> renderer) {
         ChatLine create(RegistryAccess registry, byte[] bytes) {
-            return Objects.requireNonNull(renderer.create(ChatCodecs.decode(registry, bytes, definition.dataCodec())));
+            return Objects.requireNonNull(renderer.create(NetworkCodecs.decode(registry, bytes, definition.dataCodec())));
         }
     }
 

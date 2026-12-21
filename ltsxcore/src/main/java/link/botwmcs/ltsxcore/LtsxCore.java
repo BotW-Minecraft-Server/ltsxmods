@@ -1,7 +1,7 @@
 package link.botwmcs.ltsxcore;
 
-import link.botwmcs.ltsxcore.chat.ServerChatSession;
-import link.botwmcs.ltsxcore.connection.ReleaseHandshake;
+import link.botwmcs.ltsxcore.networking.FabricNetwork;
+import link.botwmcs.ltsxcore.networking.NetworkRegistry;
 import link.botwmcs.ltsxcore.module.ModuleManager;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import net.fabricmc.api.EnvType;
@@ -11,7 +11,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +19,12 @@ public final class LtsxCore implements ModInitializer {
     public static final String MOD_ID = "ltsxcore";
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static String releaseId;
+    private static NetworkRegistry registry;
+
+    public static NetworkRegistry networkRegistry() {
+        if (registry == null) throw new IllegalStateException("Network not initialized");
+        return registry;
+    }
 
     public static String releaseId() {
         if (releaseId == null) throw new IllegalStateException("LTSX core has not initialized");
@@ -39,8 +44,8 @@ public final class LtsxCore implements ModInitializer {
         var modules = new ModuleManager(loader, release.moduleEntrypoints(), release.modVersions(), release.library());
         releaseId = release.releaseId();
         LOGGER.info("LTSX NEXT {} initialized on {}", releaseId, loader.getEnvironmentType());
-        ReleaseHandshake.register(releaseId);
-        ServerChatSession.register(modules);
+        registry = modules.registry();
+        FabricNetwork.install(modules, releaseId);
         if (modules.hasCommands()) {
             CommandRegistrationCallback.EVENT.register(modules::registerCommands);
             // 26.1 重载时重建服务端命令树，但不会自动向已在线的玩家下发新树。
@@ -63,15 +68,6 @@ public final class LtsxCore implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STARTED.register(modules::started);
         ServerTickEvents.END_SERVER_TICK.register(modules::tick);
-        ServerPlayConnectionEvents.JOIN.register((listener, sender, server) ->
-                modules.permissions(server, p -> p.join(listener)));
-        // 断开事件可能来自 Netty。停服后 execute 可能就地执行，此时会话由停服流程清理。
-        ServerPlayConnectionEvents.DISCONNECT.register((listener, server) -> server.execute(() -> {
-            if (!server.isStopped()) {
-                modules.permissions(server, p -> p.disconnect(listener));
-                modules.chat(server, chat -> chat.disconnect(listener));
-            }
-        }));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             LOGGER.info("SERVER_STOPPING");
             modules.stopping(server);

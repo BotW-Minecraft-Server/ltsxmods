@@ -6,15 +6,16 @@ import java.util.UUID;
 import link.botwmcs.ltsxcore.api.chat.ChatCardDefinition;
 import link.botwmcs.ltsxcore.api.chat.ChatMessageId;
 import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
+import link.botwmcs.ltsxcore.networking.NetworkCodecs;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads.Status;
 import link.botwmcs.ltsxcore.client.api.chat.ChatLine;
 import link.botwmcs.ltsxcore.client.api.chat.ChatLineHandle;
 import link.botwmcs.ltsxcore.client.api.chat.ComponentChatLine;
 import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketSender;
+import link.botwmcs.ltsxcore.api.networking.NetworkSendResult;
+import link.botwmcs.ltsxcore.client.api.networking.ClientNetworking;
+import link.botwmcs.ltsxcore.client.api.networking.LtsxClientNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.jspecify.annotations.Nullable;
@@ -39,36 +40,28 @@ public final class ClientChatSession {
     }
 
     private final ClientPacketListener listener;
-    private final PacketSender sender;
+    private final ClientNetworking sender;
     private final Map<ChatMessageId, Delivery> deliveries = new HashMap<>();
     private UUID connectionId;
     private long lastSequence;
 
-    private ClientChatSession(ClientPacketListener listener, PacketSender sender) {
+    private ClientChatSession(ClientPacketListener listener, ClientNetworking sender) {
         this.listener = listener;
         this.sender = sender;
     }
 
     public static void register() {
-        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
-            if (active != null) active.close();
-            active = new ClientChatSession(listener, sender);
-        });
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
-            if (active != null && active.listener == listener) active.close();
-        }));
-        if (!ClientPlayNetworking.registerGlobalReceiver(ChatPayloads.Add.TYPE, (packet, context) -> {
-            if (current(context)) active.add(packet);
-        }) || !ClientPlayNetworking.registerGlobalReceiver(ChatPayloads.Replace.TYPE, (packet, context) -> {
-            if (current(context)) active.replace(packet);
-        }) || !ClientPlayNetworking.registerGlobalReceiver(ChatPayloads.Remove.TYPE, (packet, context) -> {
-            if (current(context)) active.remove(packet);
-        })) throw new IllegalStateException("Duplicate LTSX client chat receiver");
+        LtsxClientNetworking.receive(ChatPayloads.ADD, (session, packet) -> active.add(packet));
+        LtsxClientNetworking.receive(ChatPayloads.REPLACE, (session, packet) -> active.replace(packet));
+        LtsxClientNetworking.receive(ChatPayloads.REMOVE, (session, packet) -> active.remove(packet));
     }
 
-    private static boolean current(ClientPlayNetworking.Context context) {
-        return active != null && active.listener == context.client().getConnection()
-                && active.sender == context.responseSender();
+    public static void join(ClientPacketListener listener, ClientNetworking sender) {
+        active = new ClientChatSession(listener, sender);
+    }
+
+    public static void disconnect() {
+        if (active != null) active.close();
     }
 
     private void close() {
@@ -139,7 +132,7 @@ public final class ClientChatSession {
 
     private void report(ChatMessageId id, long revision, byte result) {
         if (active == this && listener == Minecraft.getInstance().getConnection() && listener.isAcceptingMessages()) {
-            sender.sendPacket(new Status(id, revision, result));
+            sender.send(ChatPayloads.STATUS, new Status(id, revision, result));
         }
     }
 
@@ -178,9 +171,10 @@ public final class ClientChatSession {
             return false;
         }
         try {
-            var bytes = ChatCodecs.encode(session.listener.registryAccess(), ChatCodecs.MAX_ACTION,
+            var bytes = NetworkCodecs.encode(session.listener.registryAccess(), ChatCodecs.MAX_ACTION,
                     definition.actionCodec(), action);
-            session.sender.sendPacket(new ChatPayloads.Action(id, revision, bytes));
+            if (session.sender.send(ChatPayloads.ACTION, new ChatPayloads.Action(id, revision, bytes))
+                    != NetworkSendResult.SENT) return false;
             delivery.submitted = true;
             return true;
         } catch (RuntimeException failure) {

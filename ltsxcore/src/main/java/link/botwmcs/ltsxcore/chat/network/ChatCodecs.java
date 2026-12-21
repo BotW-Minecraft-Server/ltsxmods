@@ -1,10 +1,7 @@
 package link.botwmcs.ltsxcore.chat.network;
 
-import io.netty.buffer.Unpooled;
+import link.botwmcs.ltsxcore.networking.NetworkCodecs;
 import java.util.ArrayList;
-import java.util.Objects;
-import java.util.function.Consumer;
-import java.util.function.Function;
 import link.botwmcs.ltsxcore.api.chat.LtsxChatText;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -12,7 +9,6 @@ import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -30,41 +26,8 @@ public final class ChatCodecs {
     public record Rich(ChatType.@Nullable Bound type, LtsxChatText text) implements Content {}
     public record Card(Identifier id, byte[] data) implements Content {}
 
-    private static byte[] encode(RegistryAccess registries, int limit, Consumer<RegistryFriendlyByteBuf> writer) {
-        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(128, limit), registries);
-        try {
-            writer.accept(buffer);
-            byte[] bytes = new byte[buffer.readableBytes()];
-            buffer.readBytes(bytes);
-            return bytes;
-        } finally {
-            buffer.release();
-        }
-    }
-
-    private static <T> T decode(RegistryAccess registries, byte[] bytes, Function<RegistryFriendlyByteBuf, T> reader) {
-        var buffer = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes).asReadOnly(), registries);
-        try {
-            T value = Objects.requireNonNull(reader.apply(buffer));
-            if (buffer.isReadable()) throw new IllegalArgumentException("Unexpected trailing chat data");
-            return value;
-        } finally {
-            buffer.release();
-        }
-    }
-
-    public static <T> byte[] encode(RegistryAccess registries, int limit,
-            StreamCodec<? super RegistryFriendlyByteBuf, T> codec, T value) {
-        return encode(registries, limit, buffer -> codec.encode(buffer, Objects.requireNonNull(value)));
-    }
-
-    public static <T> T decode(RegistryAccess registries, byte[] bytes,
-            StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
-        return decode(registries, bytes, codec::decode);
-    }
-
     public static byte[] encodeBody(RegistryAccess registries, Content content) {
-        return encode(registries, MAX_BODY, buffer -> {
+        return NetworkCodecs.encode(registries, MAX_BODY, buffer -> {
             switch (content) {
                 case Text(var type, var text) -> {
                     buffer.writeByte(0);
@@ -92,7 +55,7 @@ public final class ChatCodecs {
     }
 
     public static Content decodeBody(RegistryAccess registries, byte[] bytes) {
-        return decode(registries, bytes, buffer -> switch (buffer.readUnsignedByte()) {
+        return NetworkCodecs.decode(registries, bytes, buffer -> switch (buffer.readUnsignedByte()) {
             case 0 -> new Text(readType(buffer), ComponentSerialization.STREAM_CODEC.decode(buffer));
             case 1 -> {
                 var type = readType(buffer);

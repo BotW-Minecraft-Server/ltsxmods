@@ -3,13 +3,8 @@ package link.botwmcs.ltsxcore.connection;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
-import net.minecraft.core.UUIDUtil;
+import link.botwmcs.ltsxcore.networking.ConfigurationNetwork;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -22,7 +17,6 @@ import org.slf4j.LoggerFactory;
 public final class ReleaseHandshake implements ConfigurationTask {
     private static final Logger LOGGER = LoggerFactory.getLogger("ltsxcore");
     private static final ConfigurationTask.Type TASK = new ConfigurationTask.Type("ltsxcore:release_check");
-    private static final int MAX_RELEASE_LENGTH = 128;
 
     public record Request(UUID requestId) implements CustomPacketPayload {
         public static final Type<Request> TYPE = new Type<>(Identifier.fromNamespaceAndPath("ltsxcore", "release_request"));
@@ -42,32 +36,20 @@ public final class ReleaseHandshake implements ConfigurationTask {
         }
     }
 
-    private final ServerConfigurationPacketListenerImpl listener;
-    private final String releaseId;
-    private volatile ReleaseCheck pending;
-
-    private ReleaseHandshake(ServerConfigurationPacketListenerImpl listener, String releaseId) {
-        this.listener = listener;
-        this.releaseId = releaseId;
+    public record Protocol(UUID requestId, String digest) implements CustomPacketPayload {
+        public static final Type<Protocol> TYPE = new Type<>(Identifier.fromNamespaceAndPath("ltsxcore", "protocol"));
+        @Override public Type<Protocol> type() { return TYPE; }
     }
 
-    public static void register(String releaseId) {
-        if (releaseId.isBlank() || releaseId.length() > MAX_RELEASE_LENGTH) {
-            throw new IllegalArgumentException("Invalid LTSX release ID length");
-        }
-        PayloadTypeRegistry.clientboundConfiguration().register(Request.TYPE,
-                UUIDUtil.STREAM_CODEC.map(Request::new, Request::requestId));
-        PayloadTypeRegistry.serverboundConfiguration().register(Reply.TYPE, StreamCodec.composite(
-                UUIDUtil.STREAM_CODEC, Reply::requestId,
-                ByteBufCodecs.stringUtf8(MAX_RELEASE_LENGTH), Reply::releaseId, Reply::new));
+    private final ServerConfigurationPacketListenerImpl listener;
+    private final String releaseId;
+    private final String digest;
+    private volatile ReleaseCheck pending;
 
-        ServerConfigurationConnectionEvents.CONFIGURE.register((listener, server) -> {
-            if (!ServerConfigurationNetworking.canSend(listener, Request.TYPE)) {
-                reject(listener, "请使用配套的 LTSX NEXT 客户端");
-                return;
-            }
-            listener.addTask(new ReleaseHandshake(listener, releaseId));
-        });
+    public ReleaseHandshake(ServerConfigurationPacketListenerImpl listener, String releaseId, String digest) {
+        this.listener = listener;
+        this.releaseId = releaseId;
+        this.digest = digest;
     }
 
     @Override
@@ -78,15 +60,14 @@ public final class ReleaseHandshake implements ConfigurationTask {
     @Override
     public void start(Consumer<Packet<?>> sender) {
         // 计时从本任务真正开始时算起，不包含前序配置任务的等待时间。
-        var check = new ReleaseCheck(releaseId, System.nanoTime());
-        boolean registered = ServerConfigurationNetworking.registerReceiver(listener, Reply.TYPE,
-                (reply, context) -> check.reply(reply.requestId(), reply.releaseId(), System.nanoTime()));
-        if (!registered) {
+        var check = new ReleaseCheck(releaseId, digest, System.nanoTime());
+        if (!ConfigurationNetwork.start(listener, sender, new Request(check.requestId()),
+                reply -> check.reply(reply.requestId(), reply.releaseId(), System.nanoTime()),
+                proof -> check.protocol(proof.requestId(), proof.digest(), System.nanoTime()))) {
             reject(listener, "LTSX 发行校验通道冲突");
             return;
         }
         pending = check;
-        sender.accept(ServerConfigurationNetworking.createClientboundPacket(new Request(check.requestId())));
     }
 
     @Override
@@ -100,12 +81,13 @@ public final class ReleaseHandshake implements ConfigurationTask {
             return false;
         }
         pending = null;
-        ServerConfigurationNetworking.unregisterReceiver(listener, Reply.TYPE.id());
+        ConfigurationNetwork.finish(listener, result == ReleaseCheck.Result.MATCHED);
         switch (result) {
             case MATCHED -> {
                 LOGGER.info("LTSX release handshake passed ({})", releaseId);
                 return true;
             }
+            case WRONG_PROTOCOL -> reject(listener, "客户端与服务器的 LTSX 网络协议不一致");
             case WRONG_RELEASE -> reject(listener, "客户端与服务器的 LTSX 发行版本不一致");
             case WRONG_REQUEST -> reject(listener, "LTSX 发行校验请求已失效");
             case TIMED_OUT -> reject(listener, "LTSX 发行校验超时");
@@ -114,7 +96,7 @@ public final class ReleaseHandshake implements ConfigurationTask {
         return false;
     }
 
-    private static void reject(ServerConfigurationPacketListenerImpl listener, String reason) {
+    public static void reject(ServerConfigurationPacketListenerImpl listener, String reason) {
         LOGGER.warn("LTSX release handshake rejected: {}", reason);
         listener.disconnect(Component.literal(reason));
     }
