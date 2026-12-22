@@ -72,7 +72,7 @@ LTSX NEXT 只给 LTSX 自己管的专用服务器和配套客户端用。所有�
 - **本地开发：** 在根目录跑 `./gradlew runServer` 和 `./gradlew runClient` 就能把所有模组拉起来，运行目录分别是 `run/server/` 和 `run/client/`。开发用的存档配置和 `distribution/build/` 里的正式发版产物分开存放，互不干扰。
 - **P0 交付边界：** `ltsxcore` 在一个业务模组都不装的情况下就能独立跑通。文档里提到的 Assistant、Probe、Logica、LogicB 都是示例角色或后续要做的业务。为了测核心而写的假服务、调用方和故障复现代码，只放在隔离的测试工程里，不要提前建正式业务工程。P0 交付时的正式仓库和发版包里不能留任何测试代码。
 - **游戏和工具链：** 目标是 Minecraft `26.1`、JDK 25、Gradle、Fabric Loader、Fabric API，以及面向未混淆版本的 `net.fabricmc.fabric-loom`。按照 [Fabric 的 26.1 说明](https://fabricmc.net/2026/03/14/261.html) 直接使用官方原名。工程跑通后把 Gradle Wrapper、Loom、Loader、Fabric API 的版本号全部写死，不能拿第三方项目里的快照插件版本当发版锁定的版本。
-- **权限系统：** 专服锁定使用 [LuckPerms 5.5.85](https://modrinth.com/plugin/luckperms/version/DzQPkkXY)，并单独装上 `fabric-permission-api-v1`。远程客户端不装这两个东西。所有给玩家用的 LTSX 命令都走核心的 `LtsxPerm` 去查 LuckPerms（下面简称 LP），只有明确允许才能执行。不是玩家发起的命令，走命令声明的控制台策略或者 Minecraft 原生最低权限等级。
+- **权限系统：** 专服锁定使用 [LuckPerms 5.5.85](https://modrinth.com/plugin/luckperms/version/DzQPkkXY)，并单独装上 `fabric-permission-api-v1`。远程客户端不装这两个东西。所有给玩家用的 LTSX 命令都走核心的 `ModulePermissions` 去查 LuckPerms（下面简称 LP），只有明确允许才能执行。不是玩家发起的命令，走命令声明的控制台策略或者 Minecraft 原生最低权限等级。
 - **机械动力：** 唯一认准 [ZurrTum/Create-Fly](https://github.com/ZurrTum/Create-Fly/tree/26.1)。正式用上以后锁定具体提交号以及服务端/客户端构建包，不为其他移植版、别的加载器或未知模组写兼容代码。第一阶段 `ltsxcore` 可以不装它，独立验收。
 
 ### 按功能分目录写代码
@@ -170,6 +170,8 @@ P1 联查测试中，Assistant 把公开的频道行类放在自己的 `api/` �
 
 ## 模块 API 怎么管、怎么调
 
+核心和业务模组要给别人提供新接口，或者改已有接口，都按[公共 API 设计规范](LTSX-API-DESIGN.md)来。先写清谁来调、在哪一端调、什么时候失效，再用[验收清单](LTSX-API-DESIGN.md#变更与验收清单)检查调用方有没有一起改。
+
 ### 只要用到了别人的类，就得声明依赖它的模组
 
 **哪怕你只引用了别的模组里的一个接口或事件类，也必须老老实实把它声明成前置模组。**
@@ -243,7 +245,7 @@ sequenceDiagram
 | Lifecycle | 并入 Module | 核心按阶段统一调启动、就绪、停止、清理回调。业务对象自己什么时候建、怎么关，归模块全权负责 |
 | Service | 保留 Service Registry | 模块登记本服共享实例，核心把关唯一性和必需绑定。服务清单和绑定情况统一从 Management 查 |
 | Event | 砍掉，直接用 Fabric Event | 哪个模块的事就由哪个模块定义回调、拿事件对象、决定何时触发。公共工具只抽重复代码，核心不管监听器列表 |
-| Permission | 保留 | `LtsxPerm` 统一管节点归属、当前会话、LP 上下文，以及多来源的权限策略复核 |
+| Permission | 保留 | 用 `PermissionRegistration` 登记节点，执行时用 `ModulePermissions` 按当前会话、LP 上下文和来源策略查权 |
 | Command | 缩减范围 | 核心只管 `/ltsx` 根路径、子路径归谁、以及签发可信的操作来源。具体命令树、参数解析、补全和回执，全用原生 Brigadier 和命令来源 |
 | Message | 砍掉独立 API | 直接用原生 `Component`、命令来源反馈方法和玩家发消息方法。广播权限和投递逻辑归 Assistant 自己管 |
 | Player | 砍掉包装类 | 直接用 `ServerPlayer`。涉及受保护的操作时，照常在执行点复核发起者和会话 |
@@ -264,13 +266,15 @@ sequenceDiagram
 |---|---|---|---|---|
 | P0 | Module 与 Lifecycle | `LtsxModule.register(registration)`、`onStart(server, runtime)`、`onReady()`、`onStopping()`、`onStop()` | 核心控阶段，模块自己建和清本服实例 | M1–M7、M9–M10、G1–G3、S5 |
 | P0 | Service Registry | `services().register(type, instance)`、`services().require(type)` | 同一服务器每种服务只能有一个提供方；先登记后绑定，不依赖 Management | S1–S5 |
-| P0 | Permission | `LtsxPerm.register(node, description)`、`check(player, node)`、`check(action, node)`、`checkPolicy(action, policy)` | 玩家一律查 LP；跨模块受保护操作按原始发起者复核策略 | A1–A8、G2 |
+| P0 | Permission | `registration.permissions().register(node, description)`，运行时用 `runtime.permissions()` 的 `check` 和 `checkPolicy` | 玩家一律查 LP；跨模块受保护操作按原始发起者复核策略 | A1–A8、G2 |
 | P0 | Command | `command(path, policy, build)` 挂原生子树，执行时拿 `ActionContext` | 直接用原生参数和回执；授权、帮助、补全用同一套策略 | C1、C3、A7–A8、S1 |
 | P1 | Config | `request(key, type, defaults)`、`value()`、`update(next)` | 一个文件可放多个字段和多层分类。核心分模块管理，整份通过才生效 | [F1–F3](LTSXCORE-P1.md#config-专项验收) |
 | P1 | Database API | `database()`、`request`、`requireRead`、`requireReadWrite`、`query`、`execute`、`transaction` | 模块声明表和初始行，核心管理同一 SQLite 库。支持类型化操作、参数化 SQL 和按表授权的跨模块访问 | [DB1–DB12](LTSXCORE-P1.md#database-api-专项验收) |
 | P1 | Management | 模块用 `management()` 调 `health`、`counter`、`gauge`；查询方用 `snapshot` | 模块只能报自己的健康和指标；核心按来源鉴权，返回只读快照 | D1–D11、C2 |
-| P1 | Chat | 服务端通过 `runtime.chat()` 定向投递和更新。客户端用 `LtsxChat.get()` [添加消息和卡片](../modules/README.md#添加与修改消息)，用 `LtsxChatSuggestions.register` [注册补全](../modules/README.md#注册聊天补全) | 消息可用原版 `ChatType.Bound` 装饰，模块负责业务操作。普通聊天支持 `&` 补全和富文本预览，`/` 命令沿用原版补全 | [CH1–CH18](LTSXCORE-P1.md#聊天专项验收) |
+| P1 | Chat | 服务端通过 `runtime.chat()` 定向投递和更新。客户端用 `LtsxClient.chat()` [添加消息和卡片](../modules/README.md#添加与修改消息)，用 `registration.chat().registerSuggestion` [注册补全](../modules/README.md#注册聊天补全) | 消息可用原版 `ChatType.Bound` 装饰，模块负责业务操作。普通聊天支持 `&` 补全和富文本预览，`/` 命令沿用原版补全 | [CH1–CH18](LTSXCORE-P1.md#聊天专项验收) |
 | P1 | Networking | [声明通道](../modules/README.md#网络通信)，通过 `runtime.networking()` 收发 | 管理连接、方向、限额、分发与按模块统计 | [N1–N8](LTSXCORE-P1.md#networking-专项验收) |
+
+客户端在 Fabric `onInitializeClient()` 内调用一次 [LtsxClient.register](../modules/README.md#客户端接入)，按模块登记扩展。运行时通过 `LtsxClient.current()` 获取当前 Play 会话的 `ClientRuntime`，断线或重新配置后旧上下文失效。服务端命令、网络与卡片回调传递同一来源的 `ActionContext`，由最终业务提供方复核。
 
 三个时间点的使用方式记住就行：
 - **声明时：** 通过 `ModuleRegistration` 登记生命周期回调、权限节点、命令和网络通道。模块身份由核心直接从 Fabric 入口拿，不用自己报。
@@ -390,7 +394,7 @@ sequenceDiagram
 |---|---|---|
 | 谁发起的这次操作 | `ltsxcore` 按真实命令来源和当前会话签发只读 `ActionContext` | 玩家甲 |
 | 谁转手的、谁真正干活 | 上下文一直带着原始发起者，最后由 Assistant 动手发 | Logica → Assistant |
-| 这玩家有没有资格干 | Assistant 发消息前用 `LtsxPerm` 查原始发起者的权限 | 查玩家甲有没有 `ltsx.assistant.broadcast` |
+| 这玩家有没有资格干 | Assistant 发消息前用 `ModulePermissions` 查原始发起者的权限 | 查玩家甲有没有 `ltsx.assistant.broadcast` |
 | 谁能拿到这个权限 | 服主在 LuckPerms 里管玩家、用户组、继承和上下文 | 管理员组允许广播，普通成员默认拒绝 |
 
 LuckPerms 里的[权限持有者](https://github.com/LuckPerms/LuckPerms/blob/master/api/src/main/java/net/luckperms/api/model/PermissionHolder.java)包括用户和组。权限节点描述的是**动作**，服主按需要授给个人或组，游戏里查的是玩家当前生效的最终权限。模块名只用于归属和排查问题，模块之间绑定服务不需要加玩家权限节点。另外，玩家看服务清单查的是管理查询权限，真正调业务还是按业务动作鉴权。
@@ -409,7 +413,7 @@ LuckPerms 里的[权限持有者](https://github.com/LuckPerms/LuckPerms/blob/ma
 
 就算你是直接继承方块、调具体管理器或走原生入口，也一样要守这条规矩：把玩家操作交到统一的业务执行点，身份只认本次可信上下文，不能拿模块身份顶替。记来源模块只为了查日志方便，不搞“模块调用权限”。
 
-### LtsxPerm 怎么判权限
+### ModulePermissions 怎么判权限
 
 声明阶段，模块调用 `registration.permissions().register(node, description)` 登记自己的节点和说明。核心只查归属对不对、有没有重名、命令引用的节点在不在，**绝不去改 LP 里的用户、组或权限配置**。节点统一叫 `ltsx.<modId>.<action>`（后面可以再分细）。Assistant 登记状态查询和广播两个节点，Probe 直接引用 Assistant `api/` 里公开的广播常量。服主可以把 `ltsx.assistant.status` 授给 LP 的 `default` 组，让普通玩家都能查状态。
 
@@ -436,7 +440,7 @@ sequenceDiagram
     participant P as 玩家
     participant C as Assistant 命令或 Probe 命令
     participant B as Assistant 广播服务
-    participant L as ltsxcore LtsxPerm
+    participant L as ltsxcore ModulePermissions
     participant E as Assistant 持有的 Fabric Event
     participant R as Probe 等订阅者
     P->>C: 请求发送自由文本
@@ -638,11 +642,13 @@ Logica 调 Storage 保存专精 → Storage 调用 Database API，接入 Schedul
 4. **选最省事的通信方式。** 手里有对象直接调；要跨模块共享本服实例就挂 Service Registry；干完活广播一声就用 Fabric Event。受保护的操作统一由真正干活的那一端做权限复核。
 5. **盯紧真实跑起来的开销。** 每 tick 跑的高频逻辑直接调方法或绑好的引用。先拿固定负载测耗时和内存分配，真慢了再做批处理。依赖升级时把派生类、Mixin 注入点、服务端/客户端分端、重启读档全测一遍。
 6. **主动报好管理数据。** 只报自己管的那一摊。内部管理器想看状态直接报指标，不用为了展示强行注册成服务。用公共基础设施一律从自己的 `ModuleRuntime` 拿入口，好让账算对模块。
-7. **权限和命令别走野路子。** LTSX 命令全走 `ModuleCommands` 声明策略——玩家用必写 LP 节点，方块和函数用必写原生等级，别绕开核心自己瞎挂。查权限一律走 `LtsxPerm`，模块不直接依赖 LP。跨模块调用时把原始 `ActionContext` 传到底，真正动手前复核一次。
+7. **权限和命令别走野路子。** LTSX 命令全走 `ModuleCommands` 声明策略——玩家用必写 LP 节点，方块和函数用必写原生等级，别绕开核心自己瞎挂。查权限一律走 `ModulePermissions`，模块不直接依赖 LP。跨模块调用时把原始 `ActionContext` 传到底，真正动手前复核一次。
 
 ---
 
 ## 分阶段开发路线
+
+[P1 步骤 5.1](LTSXCORE-P1.md#步骤-51-验证记录)已通过分步验收。权限声明和查询已分开，卡片点击保留发起人的操作身份，客户端统一从 `LtsxClient` 登记扩展和获取当前连接。[步骤 6 隔离集成](LTSXCORE-P1.md#步骤-6-验证记录)也已通过。两名玩家实际收到的广播和服务端记录能对上，暂停模拟时还能查温度。下一步做[步骤 7 故障与重开](LTSXCORE-P1.md#开发顺序)。仍然是九组 API、86 项验收。
 
 | 阶段 | 做什么 | 怎么算过关 |
 |---|---|---|
@@ -878,7 +884,7 @@ Logica 调 Storage 保存专精 → Storage 调用 Database API，接入 Schedul
 
 | 需求 | 归谁管 | 怎么接 |
 |---|---|---|
-| 玩家权限 | `ltsxcore` | 统一接 LuckPerms；所有业务只调 `LtsxPerm`，不另接别的权限后端，也不留 OP 兜底 |
+| 玩家权限 | `ltsxcore` | 统一接 LuckPerms；所有业务只调 `ModulePermissions`，不另接别的权限后端，也不留 OP 兜底 |
 | 接转轴和动力网 | LogicB 等机器所属模块 | 直接依赖 Create-Fly，按[机械动力和 Create-Fly 怎么接](#机械动力和-create-fly-怎么接)干 |
 | 多模块共用的机械查询和上游加工事件 | LTSX Create | 需要时提供查询服务和 Fabric Event，自研机器不用经它注册 |
 | 皮肤、界面、音乐 | Assistant | 直接依赖选定测好的客户端模组（如 CustomSkinLoader），客户端专属类严禁漏进专服路径 |
@@ -918,7 +924,7 @@ Logica 调 Storage 保存专精 → Storage 调用 Database API，接入 Schedul
 
 ### 发放和绑定符文怎么做才防刷、防换物
 
-**发放：** 建议管理员测试命令叫 `/ltsx logica rune`，要求有效玩家身份和 `ltsx.logica.rune.give` 权限。`ltsxcore` 验会话，Logica 在执行点用 `LtsxPerm` 复核权限，按定义造一枚带唯一实例 UUID 的符文塞进原版背包；背包满了就只把塞不进去的那部分掉地上。等别的模块也用得着时，再把背包发放抽成公共工具。
+**发放：** 建议管理员测试命令叫 `/ltsx logica rune`，要求有效玩家身份和 `ltsx.logica.rune.give` 权限。`ltsxcore` 验会话，Logica 在执行点用 `ModulePermissions` 复核权限，按定义造一枚带唯一实例 UUID 的符文塞进原版背包；背包满了就只把塞不进去的那部分掉地上。等别的模块也用得着时，再把背包发放抽成公共工具。
 
 **绑定（重点防客户端选完以后偷偷换格子里的东西）：**
 1. 服务端把可绑定符文的实例 UUID、背包槽位、专精状态版本、定义版本发给客户端；客户端提交时原样带回选中时的实例 ID、槽位、两个版本和本次请求 ID。
@@ -1091,7 +1097,7 @@ flowchart TD
 
 写操作落地走 4 步：
 1. **白名单登记操作：** 由所属模块或基础设施显式登记动作 ID、目标范围、参数限制、所需权限、执行线程和返回格式。登记一个 Service 不会自动公开任何写操作。只开明确声明过的动作，绝不提供万能命令、反射调用、任意 SQL 或覆盖整份配置。另外“暂停某项模拟”只是关掉业务开关，不是卸载 Fabric 模组。
-2. **逐次硬核校验：** 玩家走 `LtsxPerm` 按动作查权，控制台和外部身份走各自策略，默认一律拒绝。到执行点再重查一遍真实身份、目标开服标识、资源版本和参数，严格遵守[逐次授权原则](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)——能看热力指标，绝不等于拥有 `ltsx.logica.heat.pause`。
+2. **逐次硬核校验：** 玩家走 `ModulePermissions` 按动作查权，控制台和外部身份走各自策略，默认一律拒绝。到执行点再重查一遍真实身份、目标开服标识、资源版本和参数，严格遵守[逐次授权原则](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)——能看热力指标，绝不等于拥有 `ltsx.logica.heat.pause`。
 3. **去重和执行：** 按“操作者 + 请求 ID”去重——一模一样的重试返回原进度或结果，同 ID 换参数直接拒。改世界的操作切回主线程；耗时操作先返回“已受理”并支持查进度。动手前再次复核权限、会话和目标状态；已有外部副作用的按持久化凭据对账。
 4. **回执和审计：** 不管成功、失败还是被拒，全记审计日志：请求来源、操作人、目标、动作、脱敏参数摘要、时间、请求 ID、结果。结果状态明确区分“已受理 / 完成 / 拒绝 / 失败 / 待核对”，只有业务真正确认完事才标成成功。
 

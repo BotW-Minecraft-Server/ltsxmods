@@ -1,7 +1,16 @@
 package link.botwmcs.ltsxcore.api.database;
 
-/** 终态不含 SQL、参数和底层异常。仅 COMMITTED 携带业务结果，UNKNOWN 必须先对账。 */
-public record DbResult<T>(Status status, T value, Error error) {
+import org.jspecify.annotations.Nullable;
+
+/** 终态不含 SQL、参数和底层异常。仅 COMMITTED 可携带业务结果，无返回值时可为空，UNKNOWN 必须先对账。 */
+public record DbResult<T>(Status status, @Nullable T value, Error error) {
+    public DbResult {
+        if (status == null || error == null || (status == Status.COMMITTED) != (error == Error.NONE)
+                || (status != Status.COMMITTED && value != null)) {
+            throw new IllegalArgumentException("Invalid database result");
+        }
+    }
+
     public enum Status { COMMITTED, REJECTED, ROLLED_BACK, UNKNOWN }
 
     public enum Error {

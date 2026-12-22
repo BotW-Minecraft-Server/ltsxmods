@@ -15,7 +15,7 @@ import link.botwmcs.ltsxcore.client.api.chat.ComponentChatLine;
 import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
 import link.botwmcs.ltsxcore.api.networking.NetworkSendResult;
 import link.botwmcs.ltsxcore.client.api.networking.ClientNetworking;
-import link.botwmcs.ltsxcore.client.api.networking.LtsxClientNetworking;
+import link.botwmcs.ltsxcore.client.api.networking.ClientNetworkRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.jspecify.annotations.Nullable;
@@ -50,14 +50,15 @@ public final class ClientChatSession {
         this.sender = sender;
     }
 
-    public static void register() {
-        LtsxClientNetworking.receive(ChatPayloads.ADD, (session, packet) -> active.add(packet));
-        LtsxClientNetworking.receive(ChatPayloads.REPLACE, (session, packet) -> active.replace(packet));
-        LtsxClientNetworking.receive(ChatPayloads.REMOVE, (session, packet) -> active.remove(packet));
+    public static void register(ClientNetworkRegistration network) {
+        network.receive(ChatPayloads.ADD, (session, packet) -> active.add(packet));
+        network.receive(ChatPayloads.REPLACE, (session, packet) -> active.replace(packet));
+        network.receive(ChatPayloads.REMOVE, (session, packet) -> active.remove(packet));
     }
 
     public static void join(ClientPacketListener listener, ClientNetworking sender) {
         active = new ClientChatSession(listener, sender);
+        LtsxChatComponent.get().beginSession(sender);
     }
 
     public static void disconnect() {
@@ -68,6 +69,7 @@ public final class ClientChatSession {
         active = null;
         for (var delivery : deliveries.values()) delivery.handle.remove();
         deliveries.clear();
+        LtsxChatComponent.get().endSession();
     }
 
     private Display render(String owner, byte[] bytes) {

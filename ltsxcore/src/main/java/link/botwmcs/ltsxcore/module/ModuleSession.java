@@ -10,7 +10,7 @@ import link.botwmcs.ltsxcore.api.management.SnapshotResult;
 import link.botwmcs.ltsxcore.api.management.SnapshotScope;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.permission.ModulePermissions;
 import link.botwmcs.ltsxcore.api.networking.ModuleNetworking;
 import link.botwmcs.ltsxcore.networking.NetworkSession;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
@@ -63,7 +63,7 @@ final class ModuleSession {
     }
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
-                           LtsxPerm permissions, ModuleConfig config, ModuleDatabase database,
+                           ModulePermissions permissions, ModuleConfig config, ModuleDatabase database,
                            ModuleManagement management, ModuleChat chat, ModuleNetworking networking) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }

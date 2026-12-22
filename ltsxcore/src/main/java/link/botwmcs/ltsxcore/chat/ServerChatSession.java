@@ -11,6 +11,7 @@ import link.botwmcs.ltsxcore.api.chat.ChatMessageId;
 import link.botwmcs.ltsxcore.api.chat.ChatSendResult;
 import link.botwmcs.ltsxcore.api.chat.ChatSendResult.Failure;
 import link.botwmcs.ltsxcore.api.chat.ModuleChat;
+import link.botwmcs.ltsxcore.api.networking.NetworkContext;
 import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads.Status;
@@ -45,7 +46,7 @@ public final class ServerChatSession {
         network.bindShared(ChatPayloads.STATUS, (player, packet) -> owner(player, packet.id()),
                 (ctx, packet) -> status(ctx.player(), packet));
         network.bindShared(ChatPayloads.ACTION, (player, packet) -> owner(player, packet.id()),
-                (ctx, packet) -> action(ctx.player(), packet));
+                this::action);
     }
 
     /** 归属来自服务端的消息记录，未知 ID 不能向任意模块记账。 */
@@ -208,14 +209,15 @@ public final class ServerChatSession {
         }
     }
 
-    private void action(ServerPlayer player, ChatPayloads.Action packet) {
+    private void action(NetworkContext context, ChatPayloads.Action packet) {
+        var player = context.player();
         var peer = sender(player);
         if (peer == null) return;
         var entry = peer.messages.get(packet.id());
         if (entry == null || entry.status != ChatDeliveryStatus.DISPLAYED || entry.card == null
                 || entry.revision() != packet.revision() || entry.consumed) return;
         try {
-            module(entry.moduleId()).invoke(player, entry, entry.card, packet.data());
+            module(entry.moduleId()).invoke(context, entry, entry.card, packet.data());
         } catch (RuntimeException failure) {
             LOG.warn("Card action for {} failed with {}", entry.moduleId(), failure.getClass().getName());
         }

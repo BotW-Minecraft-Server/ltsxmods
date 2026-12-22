@@ -1,14 +1,11 @@
 package link.botwmcs.ltsxcore.module;
 
 import link.botwmcs.ltsxcore.LtsxCore;
-import link.botwmcs.ltsxcore.api.command.ActionContext;
-import link.botwmcs.ltsxcore.api.command.CommandPolicy;
 import link.botwmcs.ltsxcore.api.command.ModuleCommands;
 import link.botwmcs.ltsxcore.api.module.LtsxModule;
 import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
 import link.botwmcs.ltsxcore.api.module.ModuleRegistration;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
-import link.botwmcs.ltsxcore.api.permission.PermissionResult;
+import link.botwmcs.ltsxcore.api.permission.PermissionRegistration;
 import link.botwmcs.ltsxcore.chat.network.ChatPayloads;
 import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
@@ -16,7 +13,6 @@ import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
 import link.botwmcs.ltsxcore.networking.NetworkRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModDependency;
-import net.minecraft.server.level.ServerPlayer;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -145,7 +141,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         }
     }
 
-    private static final class Registration implements ModuleRegistration, LtsxPerm {
+    private static final class Registration implements ModuleRegistration, PermissionRegistration {
         private final String moduleId;
         private final Map<String, String> nodes;
         private final Thread owner = Thread.currentThread();
@@ -187,7 +183,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         }
 
         @Override
-        public LtsxPerm permissions() {
+        public PermissionRegistration permissions() {
             checkOpen();
             return this;
         }
@@ -203,24 +199,6 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
             if (nodes.putIfAbsent(node, description) != null) {
                 throw reject("Duplicate permission during register(): " + node);
             }
-        }
-
-        @Override
-        public PermissionResult check(ServerPlayer player, String node) {
-            checkOpen();
-            throw reject("Cannot check permissions during register()");
-        }
-
-        @Override
-        public PermissionResult check(ActionContext action, String node) {
-            checkOpen();
-            throw reject("Cannot check permissions during register()");
-        }
-
-        @Override
-        public PermissionResult checkPolicy(ActionContext action, CommandPolicy policy) {
-            checkOpen();
-            throw reject("Cannot check command policies during register()");
         }
 
         @Override

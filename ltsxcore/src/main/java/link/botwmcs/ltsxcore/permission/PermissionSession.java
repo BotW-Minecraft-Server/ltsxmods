@@ -2,7 +2,7 @@ package link.botwmcs.ltsxcore.permission;
 
 import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.command.CommandPolicy;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.permission.ModulePermissions;
 import link.botwmcs.ltsxcore.api.permission.PermissionResult;
 import link.botwmcs.ltsxcore.command.CommandOrigin;
 import link.botwmcs.ltsxcore.networking.NetworkSession;
@@ -109,13 +109,8 @@ public final class PermissionSession implements AutoCloseable {
         return counts[check.ordinal()][status.ordinal()];
     }
 
-    public LtsxPerm forModule(String moduleId) {
-        return new LtsxPerm() {
-            @Override
-            public void register(String node, String description) {
-                throw new IllegalStateException(moduleId + ": cannot register permissions at runtime");
-            }
-
+    public ModulePermissions forModule(String moduleId) {
+        return new ModulePermissions() {
             private void requireNode(String node) {
                 if (node == null || !nodes.contains(node)) {
                     throw new IllegalArgumentException(moduleId + ": undeclared permission at runtime: " + node);

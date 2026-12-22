@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.client.networking;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -8,7 +9,11 @@ import java.util.function.BiConsumer;
 import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
 import link.botwmcs.ltsxcore.api.networking.NetworkSendResult;
+import link.botwmcs.ltsxcore.client.api.chat.ClientChat;
+import link.botwmcs.ltsxcore.client.api.module.ClientRuntime;
 import link.botwmcs.ltsxcore.client.api.networking.ClientNetworking;
+import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
+import link.botwmcs.ltsxcore.client.module.ClientRegistrations;
 import link.botwmcs.ltsxcore.connection.ReleaseHandshake;
 import link.botwmcs.ltsxcore.networking.ConfigurationNetwork;
 import link.botwmcs.ltsxcore.networking.WirePayload;
@@ -25,8 +30,8 @@ import org.slf4j.LoggerFactory;
 import static link.botwmcs.ltsxcore.api.networking.NetworkMessage.Direction.*;
 import static link.botwmcs.ltsxcore.api.networking.NetworkSendResult.*;
 
-public final class ClientNetworkSession implements ClientNetworking {
-    private static final Map<NetworkMessage<?>, BiConsumer<ClientNetworking, ?>> HANDLERS = new IdentityHashMap<>();
+public final class ClientNetworkSession implements ClientNetworking, ClientRuntime {
+    private static final Map<NetworkMessage<?>, BiConsumer<ClientRuntime, ?>> HANDLERS = new IdentityHashMap<>();
     private static volatile boolean ready;
     private static ClientNetworkSession active;
     private ClientPacketListener listener;
@@ -40,6 +45,7 @@ public final class ClientNetworkSession implements ClientNetworking {
     public static void install(BiConsumer<ClientPacketListener, ClientNetworking> join, Runnable disconnect) {
         var registry = LtsxCore.networkRegistry();
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            ClientRegistrations.freeze();
             for (var message : registry.messages()) {
                 if (message.direction() == S2C && !HANDLERS.containsKey(message)) {
                     throw new IllegalStateException("Missing client receiver " + message.id());
@@ -64,7 +70,7 @@ public final class ClientNetworkSession implements ClientNetworking {
         }));
     }
 
-    public static <T> void receive(NetworkMessage<T> message, BiConsumer<ClientNetworking, T> handler) {
+    public static <T> void receive(NetworkMessage<T> message, BiConsumer<ClientRuntime, T> handler) {
         if (ready) throw new IllegalStateException("Register during client initialization");
         LtsxCore.networkRegistry().require(message, S2C);
         if (HANDLERS.putIfAbsent(message, Objects.requireNonNull(handler)) != null) {
@@ -89,8 +95,18 @@ public final class ClientNetworkSession implements ClientNetworking {
         }
     }
 
-    public static Optional<ClientNetworking> current() {
+    public static Optional<ClientRuntime> current() {
+        RenderSystem.assertOnRenderThread();
         return active != null && active.isCurrent() ? Optional.of(active) : Optional.empty();
+    }
+
+    @Override public ClientChat chat() {
+        if (!isCurrent()) throw new IllegalStateException("Inactive Play session");
+        return LtsxChatComponent.get().view();
+    }
+
+    @Override public ClientNetworking networking() {
+        return this;
     }
 
     @Override public boolean isCurrent() {
@@ -100,7 +116,7 @@ public final class ClientNetworkSession implements ClientNetworking {
     }
 
     @Override public <T> NetworkSendResult send(NetworkMessage<T> message, T value) {
-        if (!Minecraft.getInstance().isSameThread()) throw new IllegalStateException("Client thread required");
+        RenderSystem.assertOnRenderThread();
         if (!isCurrent()) return DISCONNECTED;
         LtsxCore.networkRegistry().require(message, C2S);
         if (!ClientPlayNetworking.canSend(message.id())) return UNSUPPORTED;

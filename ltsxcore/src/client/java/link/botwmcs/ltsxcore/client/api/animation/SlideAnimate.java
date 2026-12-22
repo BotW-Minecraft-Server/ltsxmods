@@ -1,4 +1,4 @@
-package link.botwmcs.ltsxcore.client.gui.utils.animations;
+package link.botwmcs.ltsxcore.client.api.animation;
 
 import net.minecraft.util.Util;
 

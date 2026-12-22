@@ -8,7 +8,7 @@ import link.botwmcs.ltsxcore.api.management.ModuleManagement;
 import link.botwmcs.ltsxcore.api.management.SnapshotResult;
 import link.botwmcs.ltsxcore.api.management.SnapshotScope;
 import link.botwmcs.ltsxcore.api.networking.ModuleNetworking;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.permission.ModulePermissions;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
 
 import java.util.UUID;
@@ -43,7 +43,7 @@ public interface ModuleRuntime {
     SnapshotResult snapshot(ActionContext actor, SnapshotScope scope);
 
     /** 仅在本服运行期间查询已声明的节点，不能登记或授予权限。 */
-    LtsxPerm permissions();
+    ModulePermissions permissions();
 
     /** 仅在所有模块完成 onReady 后到开始停服前为真。不能代替服务器线程检查。 */
     boolean isRunning();

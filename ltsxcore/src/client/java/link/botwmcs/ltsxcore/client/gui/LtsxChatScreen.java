@@ -5,7 +5,7 @@ import link.botwmcs.ltsxcore.api.chat.ChatSuggestionContext;
 import link.botwmcs.ltsxcore.api.chat.LtsxChatFormatting;
 import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
 import link.botwmcs.ltsxcore.client.gui.components.chat.ChatInputPreview;
-import link.botwmcs.ltsxcore.client.gui.utils.animations.SlideAnimate;
+import link.botwmcs.ltsxcore.client.api.animation.SlideAnimate;
 import link.botwmcs.ltsxcore.client.mixin.EditBoxAccess;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

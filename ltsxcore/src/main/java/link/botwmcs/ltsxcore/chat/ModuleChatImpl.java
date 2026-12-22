@@ -9,6 +9,7 @@ import link.botwmcs.ltsxcore.api.chat.ChatCardDefinition;
 import link.botwmcs.ltsxcore.api.chat.ChatSendResult;
 import link.botwmcs.ltsxcore.api.chat.LtsxChatText;
 import link.botwmcs.ltsxcore.api.chat.ModuleChat;
+import link.botwmcs.ltsxcore.api.networking.NetworkContext;
 import link.botwmcs.ltsxcore.chat.network.ChatCodecs;
 import link.botwmcs.ltsxcore.networking.NetworkCodecs;
 import net.minecraft.network.chat.ChatType;
@@ -19,13 +20,13 @@ import org.jspecify.annotations.Nullable;
 
 final class ModuleChatImpl implements ModuleChat {
     private record Binding<D, A>(ChatCardDefinition<D, A> definition, @Nullable ChatCardAction<D, A> handler) {
-        void invoke(ServerPlayer player, SentChatEntry handle, byte[] state, byte[] request) {
-            var registry = player.registryAccess();
+        void invoke(NetworkContext context, SentChatEntry handle, byte[] state, byte[] request) {
+            var registry = context.player().registryAccess();
             var action = NetworkCodecs.decode(registry, request, definition.actionCodec());
             var data = NetworkCodecs.decode(registry, state, definition.dataCodec());
             // Reject malformed requests without spending a click. Reserve before entering module code.
             handle.consumed = true;
-            handler.handle(new ChatCardActionContext<>(player, handle, data), action);
+            handler.handle(new ChatCardActionContext<>(context.player(), handle, data, context.action()), action);
         }
     }
 
@@ -81,9 +82,9 @@ final class ModuleChatImpl implements ModuleChat {
                 definition.dataCodec(), data));
     }
 
-    void invoke(ServerPlayer player, SentChatEntry entry, ChatCodecs.Card card, byte[] request) {
+    void invoke(NetworkContext context, SentChatEntry entry, ChatCodecs.Card card, byte[] request) {
         var binding = cards.get(card.id());
         if (binding == null || binding.handler == null || entry.consumed) return;
-        binding.invoke(player, entry, card.data(), request);
+        binding.invoke(context, entry, card.data(), request);
     }
 }

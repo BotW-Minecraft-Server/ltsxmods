@@ -25,7 +25,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 首次启动专服按 Minecraft 提示处理 [EULA](https://www.minecraft.net/eula)。仅本机调试时在 `run/server/server.properties` 中设置 `server-ip=127.0.0.1`。停服时在专服控制台输入 `stop`。
 
-核心默认提供 `/ltsx core`，模块声明的命令挂在 `/ltsx <modId>` 下。当前来源没有可用子命令时隐藏相应前缀。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `LtsxPerm` 登记和复核节点，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
+核心默认提供 `/ltsx core`，模块声明的命令挂在 `/ltsx <modId>` 下。当前来源没有可用子命令时隐藏相应前缀。**所有面向玩家的 LTSX 命令都必须通过 LuckPerms 授权**，包括状态查询和玩家通过 `/function` 发起的同步调用。模块用 `registration.permissions()` 登记节点、用 `runtime.permissions()` 复核操作，运维在 LuckPerms 中分配权限。未授权、权限不可用或会话失效时均拒绝执行，OP 也遵守此规则。
 
 本机专服控制台和 RCON 共用控制台策略，来源分别记录。命令方块、命令方块矿车和数据包函数只可使用显式声明原生权限等级的命令。具体规则见[命令接入](docs/LTSXCORE-P0.md#命令接入)。示例命令只在[隔离工程](docs/LTSXCORE-P0.md#原生命令验证记录)中注册。
 
@@ -56,6 +56,8 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 ## 设计与开发
 
+**新增或修改核心、业务模组的公共接口时，遵循[公共 API 设计规范](docs/LTSX-API-DESIGN.md)。** 设计前先确定入口和有效期，提交前按[变更与验收清单](docs/LTSX-API-DESIGN.md#变更与验收清单)核对使用方、分端和失败处理。现有调用示例见[模块开发说明](modules/README.md)。
+
 - [总体方案与封闭生态](docs/LTSX-NEXT.md#封闭生态与版本基线)
 - [ltsxcore 与模块职责](docs/LTSX-NEXT.md#ltsxcore-与模块职责)
 - [工程结构、模组打包与发行装配](docs/LTSX-NEXT.md#fabric-平台与工程结构)
@@ -76,13 +78,17 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 `ltsxcore` 分两批交付 **9 组公共 API**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
-- **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。下一步在隔离组合联验欢迎消息、广播、事件与管理指标。
+- **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。
+
+**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。下一步是[步骤 7 故障与重开](docs/LTSXCORE-P1.md#开发顺序)。
+
+使用步骤 5.1 之前的权限或客户端入口时，须按[迁移对照](docs/LTSXCORE-P1.md#入口迁移对照)更新并重新编译。
 
 模块在自己的 `onStart` 调用 `runtime.config().request("main", AssistantConfig.class, AssistantConfig::new)`。核心管理 `config/ltsx/<modId>/main.json`，同一个文件可以包含开关、范围、区间、枚举、列表和嵌套分类。运行期只读内存，完整示例见[配置类与模块接入](docs/LTSXCORE-P1.md#模块接入示例)。
 
 P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。核心负责文件、连接、事务和迁移。无表请求时只生成核心配置，不开库或启动数据库线程。
 
-服务端模块通过 [runtime.chat()](modules/README.md#服务端聊天投递) 向指定玩家发送和更新消息、处理卡片点击。客户端模块通过 [LtsxChat.get()](modules/README.md#添加与修改消息) 添加原版组件、富文本或[交互卡片](modules/README.md#交互卡片)，用句柄原位更新。聊天装饰沿用原版 `ChatType`。普通聊天输入 `&` 可选择格式码，输入框上方实时预览富文本。模块可[注册聊天补全](modules/README.md#注册聊天补全)和[复用滑动动画](modules/README.md#复用滑动动画)。`/` 命令补全沿用原版。
+服务端模块通过 [runtime.chat()](modules/README.md#服务端聊天投递) 向指定玩家发送和更新消息、处理卡片点击。受保护的操作通过 `context.action()` 传递原始身份。客户端模块在 [LtsxClient.register](modules/README.md#客户端接入) 中登记聊天和网络扩展，通过 [LtsxClient.chat()](modules/README.md#添加与修改消息) 添加原版组件、富文本或[交互卡片](modules/README.md#交互卡片)，用句柄原位更新。聊天装饰沿用原版 `ChatType`。普通聊天输入 `&` 可选择格式码，输入框上方实时预览富文本。模块可[注册聊天补全](modules/README.md#注册聊天补全)和[复用滑动动画](modules/README.md#复用滑动动画)。`/` 命令补全沿用原版。
 
 模块通过 [registration.networking() 和 runtime.networking()](modules/README.md#网络通信) 声明消息、绑定接收器并收发。发行握手和聊天已经接入，客户端与专服需要同步升级。流量快照按模块和方向统计压缩前载荷，保留[直发基线](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)。
 

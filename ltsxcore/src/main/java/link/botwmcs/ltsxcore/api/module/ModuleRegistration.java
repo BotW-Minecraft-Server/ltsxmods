@@ -2,7 +2,7 @@ package link.botwmcs.ltsxcore.api.module;
 
 import link.botwmcs.ltsxcore.api.command.ModuleCommands;
 import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.permission.PermissionRegistration;
 
 import java.util.function.Supplier;
 
@@ -12,7 +12,7 @@ public interface ModuleRegistration {
     NetworkRegistration networking();
 
     /** 在当前声明回调中登记本模块拥有的权限节点。 */
-    LtsxPerm permissions();
+    PermissionRegistration permissions();
 
     /**
      * 必须且只能登记一次。工厂每次返回一个新对象，例如 {@code AssistantRuntime::new}。

@@ -1,5 +1,9 @@
 # LTSX NEXT 业务模块
 
+设计或修改对外接口时，遵循[公共 API 设计规范](../docs/LTSX-API-DESIGN.md)，用[变更与验收清单](../docs/LTSX-API-DESIGN.md#变更与验收清单)核对提供方与调用方。
+
+**从步骤 5 升级时请重新编译所有使用方。** 权限、聊天和客户端注册已调整，旧静态入口已移除。参阅[入口迁移对照](../docs/LTSXCORE-P1.md#入口迁移对照)和[客户端接入](#客户端接入)。
+
 ## 创建模块
 
 核心允许零业务模块启动。以下以 `logica` 为例，需要开发该模块时再在根目录分别执行两条命令。
@@ -21,6 +25,37 @@
 | `src/main/java/link/botwmcs/logica/LogicaRuntime.java` | 每次开服创建的运行对象，持有本服业务状态 |
 | `src/client/java/link/botwmcs/logica/client/LogicaClient.java` | Fabric `client` 入口。渲染和界面留在本源码集 |
 | `src/main/resources/fabric.mod.json` | 定义入口、模组身份和运行前置。版本由根工程处理资源时填入 |
+
+## 客户端接入
+
+客户端模块保留 Fabric 的 `client` 入口。生成的模板已经在 `onInitializeClient()` 中调用 [LtsxClient.register](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/module/LtsxClient.java)。每个模组只调用一次。将以下各节需要的登记语句放进**同一个回调**，也可把登记对象同步传给辅助方法。
+
+```java
+import link.botwmcs.ltsxcore.client.api.module.LtsxClient;
+
+@Override
+public void onInitializeClient() {
+    LtsxClient.register(LogicaMod.MOD_ID, registration -> {
+        registration.chat().registerCard(Cards.TASK, ProgressCard::new);
+        registration.chat().registerSuggestion(LogicaSuggestions.COMMANDS);
+        registration.networking().receive(Messages.REPLY, (runtime, requestId) -> {
+            // 使用本次接收所属的连接。先核对请求和界面，再更新显示。
+            runtime.chat().addMessage(Component.literal("已收到应答 " + requestId));
+        });
+    });
+}
+```
+
+上例组合了后文的消息、卡片和补全定义。旧版客户端入口已移除，升级时请按[迁移对照](../docs/LTSXCORE-P1.md#入口迁移对照)修改调用并重新编译。按需引入这些类型和 `net.minecraft.network.chat.Component`。仅在 `src/client` 引用客户端 API。
+
+| 入口 | 何时使用 |
+|---|---|
+| [ClientRegistration](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/module/ClientRegistration.java) | 仅本模块初始化回调内可写。子入口也不能保存。卡片与通道的命名空间必须匹配模组 ID。客户端启动完成后冻结 |
+| [ClientRuntime](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/module/ClientRuntime.java) | 客户端线程用 `LtsxClient.current()` 取得当前 Play 会话，无连接时为空。S2C 处理器直接收到此次分发的上下文 |
+| `runtime.chat()`、`runtime.networking()` | 本次连接的本地消息和网络收发。断线或重新配置使 `isCurrent()` 返回假，旧通道发送返回 `DISCONNECTED`，旧聊天入口抛出 `IllegalStateException` |
+| `LtsxClient.chat()` | GUI 就绪时可在未联网状态使用。游戏中与当前会话共享历史。GUI 不可用、跨会话或非客户端线程使用会抛出 `IllegalStateException` |
+
+渲染器、补全、监听和接收器只登记一次，重连时无需再次登记。延迟回调先核对原 `runtime.isCurrent()`，不要重新查找新连接来完成旧请求。注册用的模组 ID 与本地消息归属只供客户端校验和展示。
 
 ## 网络通信
 
@@ -62,19 +97,19 @@ network.receive(Messages.REQUEST, (context, requestId) -> {
 });
 ```
 
-在 `src/client` 的 `LogicaClient.onInitializeClient()` 导入 [LtsxClientNetworking](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/networking/LtsxClientNetworking.java) 和 `link.botwmcs.logica.Messages`，为每个 S2C 消息登记一个处理器。不要在公共类中引用客户端类型。
+在[客户端注册回调](#客户端接入)中通过 [ClientNetworkRegistration](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/networking/ClientNetworkRegistration.java) 为每个 S2C 声明绑定一个处理器。必须复用公共侧声明的消息对象。重复、错向或未声明的绑定会被拒绝，必要接收器遗漏会阻止客户端启动。
 
 ```java
-LtsxClientNetworking.receive(Messages.REPLY, (session, requestId) -> {
+registration.networking().receive(Messages.REPLY, (runtime, requestId) -> {
     // 在客户端线程核对当前界面、会话和请求 ID 后更新显示。
 });
 ```
 
-玩家点击时在客户端线程执行 `LtsxClientNetworking.current().ifPresent(session -> session.send(Messages.REQUEST, 7))`。断线或重新配置后旧会话失效。服务端也可使用 `NetworkTarget.selected(players)`、`all(server)`、`level(level)`、`around(level, center, radius)`、`tracking(entity)` 或 `tracking(level, chunkPos)`。在服务器线程选取并立即投递，批量发送返回每个玩家 UUID 对应的结果。
+玩家点击时在客户端线程执行 `LtsxClient.current().ifPresent(runtime -> runtime.networking().send(Messages.REQUEST, 7))`。需要反馈时检查发送结果，单独处理未连接的情况。服务端也可使用 `NetworkTarget.selected(players)`、`all(server)`、`level(level)`、`around(level, center, radius)`、`tracking(entity)` 或 `tracking(level, chunkPos)`。在服务器线程选取并立即投递，批量发送返回每个玩家 UUID 对应的结果。
 
 | 约束 | 行为 |
 |---|---|
-| 发送 | 仅在运行期、所属线程使用已声明方向。结果为 `SENT`、`NOT_RUNNING`、`DISCONNECTED`、`UNSUPPORTED`、`RATE_LIMITED` 或 `INVALID_CONTENT`。方向错误、越权或错误线程属于编程错误 |
+| 发送 | 仅在运行期、所属线程使用已声明方向。客户端可能返回 `SENT`、`DISCONNECTED`、`UNSUPPORTED` 或 `INVALID_CONTENT`。服务端还可能返回 `NOT_RUNNING` 或 `RATE_LIMITED`。方向错误、越权或错误线程属于编程错误 |
 | 编解码 | `NetworkLimits(maxBytes, perWindow)` 限制编码字节与每连接每 20 服务器 tick 的尝试数。C2S 最多 32,767 B，S2C 最多 1 MiB。集合、字符串和嵌套内容还要自行限制。解码必须消费完全部字节 |
 | 预算 | 每连接每 20 tick 上行 1 MiB、下行 8 MiB，单通道最多 4,096 次。Netty 待交付上限为 1,024 条、8 MiB。非法超长帧或待交付超额可中断连接 |
 | 统计 | 查看 `METRICS` 中本模块的 `network.play.c2s.logica:request.messages` 等。直接调用 Fabric 的原生包不自动计入。详情见 [P1 网络专项验收](../docs/LTSXCORE-P1.md#networking-专项验收) |
@@ -128,9 +163,11 @@ public void onStart(MinecraftServer server, ModuleRuntime runtime) {
 }
 ```
 
-`context.player()` 是当前连接的真实玩家，`context.data()` 来自服务端已发送的状态快照。操作参数来自客户端。涉及奖励、交易等操作时，模块还需复核当前任务、权限与幂等条件，提交成功后再更新显示。每个版本的操作只分发一次，允许重试时应主动发送新版本。客户端状态和回执均不能作为业务授权或支付凭据。
+`context.action()` 是核心按实际连接签发的本次操作身份，`context.player()` 是当前连接的真实玩家，`context.data()` 来自服务端已发送的状态快照。操作参数来自客户端。涉及奖励、交易等操作时，模块还需复核当前任务、权限与幂等条件，提交成功后再更新显示。每个版本的操作只分发一次，允许重试时应主动发送新版本。客户端状态和回执均不能作为业务授权或支付凭据。
 
-**客户端** 在模块的 `onInitializeClient()` 中调用 `LtsxChatCards.register(Cards.TASK, ProgressCard::new)`，只在 `src/client` 引用 `link.botwmcs.ltsxcore.client.api.chat`。同一标识只注册一次。工厂每次根据完整数据构造新卡片。
+受保护的卡片操作与命令、网络请求共用业务方法。在回调内原样传递 `context.action()`，最终提供方用 `runtime.permissions().check(action, node)` 或 `checkPolicy` 复核。客户端传入的 `expand` 等值仅是业务参数。服务端可保留消息句柄，不能在同步回调结束后重放操作身份。
+
+**客户端** 在[同一个注册回调](#客户端接入)中调用 `registration.chat().registerCard(Cards.TASK, ProgressCard::new)`，只在 `src/client` 引用 `link.botwmcs.ltsxcore.client.api.chat`。同一标识只注册一次。工厂每次根据完整数据构造新卡片。
 
 ```java
 final class ProgressCard extends CardChatLine {
@@ -163,8 +200,8 @@ final class ProgressCard extends CardChatLine {
 
 | 入口 | 逻辑行归属 `ChatLineHandle.moduleId()` | 原版来源与行为 |
 | --- | --- | --- |
-| MC 原版接收 | `ltsxcore` | 保留玩家、服务端系统或客户端系统来源、签名与标签。通过 `LtsxChat.RECEIVED` 通知，不重新发包 |
-| 本地 `LtsxChat` | 默认 `ltsxcore`，可用 `addLine("logica", line)` 标注 | 客户端系统消息。标注只供展示 |
+| MC 原版接收 | `ltsxcore` | 保留玩家、服务端系统或客户端系统来源、签名与标签。通过 `registration.chat().onReceived(listener)` 通知，不重新发包 |
+| 本地 `ClientChat` | 默认 `ltsxcore`，可用 `addLine("logica", line)` 标注 | 客户端系统消息。标注只供展示 |
 | 服务端 `runtime.chat()` | 来自该运行时所属模块 | 服务端系统消息，按原版可见性过滤。仅这一路有跨端 ID 和操作能力 |
 
 - 归属跟随逻辑行，替换显示不会改变归属。客户端用 `messageId()` 区分跨端消息，用 `revision()` 读取已应用版本。普通本地 ID 不用于网络。服务端只接受当前连接、当前版本的回执和操作。
@@ -177,10 +214,10 @@ final class ProgressCard extends CardChatLine {
 
 ### 添加与修改消息
 
-进入游戏后，在客户端线程用 [LtsxChat.get()](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/LtsxChat.java) 取得聊天栏。示例中的 `player` 为当前客户端玩家。
+进入游戏后，在客户端线程用 [LtsxClient.chat()](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/ClientChat.java) 取得聊天栏。示例中的 `player` 为当前客户端玩家。
 
 ```java
-var chat = LtsxChat.get();
+var chat = LtsxClient.chat();
 var label = LtsxChatText.builder()
         .background(ChatFormatting.DARK_RED).color(0xFFAA00).underlined()
         .append(Component.literal("提示")).reset().append(" 请稍候").build();
@@ -195,11 +232,11 @@ message.replace(ComponentChatLine.of(type, LtsxChatFormatting.parse("你好，&6
 - `addMessage` 接受 `Component` 或 `LtsxChatText`。省略类型时直接显示给定内容。需要原版装饰时传入当前会话的 `ChatType.Bound`，例如 `ChatType.CHAT`、`ChatType.SAY_COMMAND`，带目标的类型可用 `withTargetName`。已经装饰过的组件直接传入即可。
 - `addLine` 接受带点击处理的 `ComponentChatLine`、`CardChatLine` 或模块自己的 `ChatLine` 实现。所有本地新增内容以客户端系统消息接受可见性过滤，原版类型只决定展示格式。API 不向服务器发送文字、签名或卡片。需要原版组件时在公共侧调用 `label.toComponent()` 或 `label.toComponent(type)`，扩展背景仅在 LTSX 布局中显示。
 - [ChatLineHandle](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/ChatLineHandle.java) 支持 `current()`、`replace`、`update`、`remove()` 和 `invalidateLayout()`。替换整条内容时保留 ID、位置和初始时间。`chat.scrollTo(handle.id())` 定位消息，`chat.scrollToBottom()` 返回底部。被过滤拒绝或已清空、删除、淘汰、断线的句柄失效，写入返回 `false`。
-- 在客户端入口向 `LtsxChat.RECEIVED` 订阅一次，即可取得通过过滤的原版 `GuiMessage` 和对应句柄。模块可用 `handle.replace(new TaskCard())` 把自己识别的消息换成卡片。原始消息只读，不能仅凭玩家输入的文字执行受保护操作。本地新增与替换不会再次触发事件。
+- 在注册回调中调用 `registration.chat().onReceived((original, handle) -> { ... })` 订阅一次，即可取得通过过滤的原版 `GuiMessage` 和对应句柄。模块可用 `handle.replace(new TaskCard())` 把自己识别的消息换成卡片。原始消息只读，不能仅凭玩家输入的文字执行受保护操作。本地新增与替换不会再次触发事件。
 
 ### 交互卡片
 
-在 `src/client` 引入 `link.botwmcs.ltsxcore.client.api.chat.*` 和 `net.minecraft.network.chat.Component`。下面的卡片用 `LtsxChat.get().addLine(new TaskCard())` 添加，点击“详情”后原位切换为文字。
+在 `src/client` 引入 `link.botwmcs.ltsxcore.client.api.chat.*` 和 `net.minecraft.network.chat.Component`。下面的卡片用 `LtsxClient.chat().addLine(new TaskCard())` 添加，点击“详情”后原位切换为文字。
 
 ```java
 final class TaskCard extends CardChatLine {
@@ -277,11 +314,11 @@ public final class LogicaSuggestions {
 }
 ```
 
-**在 `src/client` 的 `LogicaClient.onInitializeClient()` 登记一次。** 引入 `link.botwmcs.logica.LogicaSuggestions` 和 `link.botwmcs.ltsxcore.client.api.chat.LtsxChatSuggestions`。内置 `&` 候选走相同的注册入口。
+**在[客户端注册回调](#客户端接入)中登记。** 通过 [ClientChatRegistration](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/chat/ClientChatRegistration.java) 添加提供者与可选图标。同一模块重复登记同一个提供者或原版消息监听器对象会被拒绝。不同提供者可匹配同一前缀。内置 `&` 候选走相同的注册入口。
 
 ```java
-LtsxChatSuggestions.register(LogicaSuggestions.COMMANDS);
-LtsxChatSuggestions.register(LogicaSuggestions.EMOJI, (item, graphics, font, x, y) ->
+registration.chat().registerSuggestion(LogicaSuggestions.COMMANDS);
+registration.chat().registerSuggestion(LogicaSuggestions.EMOJI, (item, graphics, font, x, y) ->
         graphics.text(font, item.replacement(), x + 4, y, 0xFFFF4444));
 ```
 
@@ -293,7 +330,7 @@ LtsxChatSuggestions.register(LogicaSuggestions.EMOJI, (item, graphics, font, x, 
 
 ### 复用滑动动画
 
-每个控件持有一个 [SlideAnimate](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/gui/utils/animations/SlideAnimate.java)。构造参数为展开、收起的毫秒数，每帧调用一次 `update` 得到 0 到 1 的可见比例。方向改变时从当前位置反向移动，`clear()` 立即复位。使用自定义时钟时可传入 `update(open, nowMillis)`。
+从 `link.botwmcs.ltsxcore.client.api.animation` 导入。每个控件持有一个 [SlideAnimate](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/animation/SlideAnimate.java)。构造参数为展开、收起的毫秒数，每帧调用一次 `update` 得到 0 到 1 的可见比例。方向改变时从当前位置反向移动，`clear()` 立即复位。使用自定义时钟时可传入 `update(open, nowMillis)`。
 
 ```java
 private final SlideAnimate slide = new SlideAnimate(150, 110);
@@ -364,7 +401,7 @@ int status(CommandContext<CommandSourceStack> command, ActionContext action) {
 }
 ```
 
-登记节点不会为任何人授权。如希望所有普通玩家都能查询状态，由运维在本机专服控制台给 LP 的 `default` 组授予该节点。
+声明期 `registration.permissions()` 只提供 `PermissionRegistration.register`。运行期 `runtime.permissions()` 返回 `ModulePermissions`，只提供 `check` 和 `checkPolicy`。登记节点不会为任何人授权。如希望所有普通玩家都能查询状态，由运维在本机专服控制台给 LP 的 `default` 组授予该节点。
 
 ```text
 lp group default permission set ltsx.assistant.status true
@@ -386,7 +423,7 @@ lp group default permission set ltsx.assistant.status true
 
 ### 业务执行点复核
 
-运行中在所属服务器线程使用 `runtime.permissions()`。查询某位在线玩家的权限时使用 `check(player, node)`。执行受保护操作时，把处理器收到的 `ActionContext` 原样传到最终业务方法。仅允许玩家执行的操作，如自由广播，在提交前再次核对同一节点。
+运行中在所属服务器线程使用 `runtime.permissions()`。查询某位在线玩家的权限时使用 `check(player, node)`。执行受保护操作时，把处理器收到的 `ActionContext` 原样传到最终业务方法。网络与交互卡片回调都从 `context.action()` 取得该身份。仅允许玩家执行的操作，如自由广播，在提交前再次核对同一节点。
 
 ```java
 var result = runtime.permissions().check(action, "ltsx.assistant.broadcast");
@@ -399,7 +436,7 @@ if (!result.allowed()) return 0;
 if (!runtime.permissions().checkPolicy(action, policy).allowed()) return 0;
 ```
 
-只有 `ALLOW` 放行。通过 `result.status()` 区分明确拒绝、未定义和不可用，详见[四态判定](../docs/LTSXCORE-P0.md#ltsxperm)。切换执行实体不会改变发起者。不能用目标玩家对象、`action.playerId()` 或预检结果代替本次操作身份。命令结束、换线程、重连或替换玩家实体后，旧操作失效。跨模块转调沿用本次操作和原节点，不另设调用权限。
+只有 `ALLOW` 放行。通过 `result.status()` 区分明确拒绝、未定义和不可用，详见[四态判定](../docs/LTSXCORE-P0.md#ltsxperm)。切换执行实体不会改变发起者。不能用目标玩家对象、`action.playerId()` 或预检结果代替本次操作身份。同步回调结束、换线程、重连或替换玩家实体后，旧操作失效。跨模块转调沿用本次操作和原节点，不另设调用权限。
 
 ## 共享本服实例
 
@@ -425,7 +462,7 @@ this.heat = runtime.services().require(HeatService.class);
 
 ## 通知其他模块
 
-需要返回值的操作直接调用已绑定的服务。业务提交后需要通知订阅方时，由提供方发布原生 Fabric Event。以[隔离工程的广播验收](../docs/LTSXCORE-P0.md#广播与事件验证记录)为例，转调方把本次 `ActionContext` 原样交给广播服务，服务复核权限并返回实际投递数。监听器只消费完成通知，不再转发正文。
+需要返回值的操作直接调用已绑定的服务。业务提交后需要通知订阅方时，由提供方发布原生 Fabric Event。以[隔离工程的广播验收](../docs/LTSXCORE-P0.md#广播与事件验证记录)为例，转调方把本次 `ActionContext` 原样交给广播服务，服务复核权限并返回实际投递数。监听器只消费完成通知，不再转发正文。[步骤 6 双人实测](../docs/LTSXCORE-P1.md#步骤-6-验证记录)对照了收件人、服务返回值、事件和指标，也覆盖重连后仅部分收件人有效的情况。
 
 - 每次开服由服务创建新的事件。消费方在 `onReady` 绑定并订阅一次，重复取得同一服务无需重复注册。停服或绑定失败时释放引用。
 - 在所属服务器线程提交后同步通知。用两参数的 `EventFactory.createArrayBacked` 在调用器内逐个捕获并记录普通监听异常。单个监听器失败也不能改变已提交的结果。

@@ -323,7 +323,7 @@ M4 需要在进入业务会话前完成发行校验。P0 只在 `connection/` �
 
 **所有面向玩家的 LTSX 命令都必须通过 LuckPerms（LP）授权。** 隔离工程由 Assistant 声明状态查询节点 `ltsx.assistant.status` 和广播节点 `ltsx.assistant.broadcast`。Probe 转调广播时直接引用后者。模块绑定服务、调用 Java 方法或订阅事件无需额外的玩家节点。
 
-登记节点不会修改 LP 用户或组。运维可以[将状态查询授给默认组](../modules/README.md#声明命令与权限)，也可以只授给指定用户或组。所有模块使用核心的 [LtsxPerm](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/permission/LtsxPerm.java)，不直接接入 LP。
+登记节点不会修改 LP 用户或组。运维可以[将状态查询授给默认组](../modules/README.md#声明命令与权限)，也可以只授给指定用户或组。P0 使用 `LtsxPerm`，模块不直接接入 LP。[P1 步骤 5.1](LTSXCORE-P1.md#入口迁移对照) 已将其拆为 [PermissionRegistration](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/permission/PermissionRegistration.java) 与 [ModulePermissions](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/permission/ModulePermissions.java)。
 
 | 操作 | 允许使用的入口 | 结果与约束 |
 |---|---|---|

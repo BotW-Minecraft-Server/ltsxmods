@@ -1,11 +1,15 @@
 package link.botwmcs.@moduleId@.client;
 
 import link.botwmcs.@moduleId@.@entryClass@Mod;
+import link.botwmcs.ltsxcore.client.api.module.LtsxClient;
 import net.fabricmc.api.ClientModInitializer;
 
 public final class @entryClass@Client implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        @entryClass@Mod.LOGGER.info("Initializing {} client", @entryClass@Mod.MOD_ID);
+        LtsxClient.register(@entryClass@Mod.MOD_ID, registration -> {
+            // 在这里通过 registration.chat() 和 registration.networking() 登记客户端扩展。
+            // 进入游戏后通过 LtsxClient.current() 取得本次连接，勿保存注册入口。
+        });
     }
 }

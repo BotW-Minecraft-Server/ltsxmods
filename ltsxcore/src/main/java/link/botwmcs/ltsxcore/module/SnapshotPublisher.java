@@ -7,7 +7,7 @@ import link.botwmcs.ltsxcore.api.management.SnapshotResult.Failure;
 import link.botwmcs.ltsxcore.api.management.SnapshotResult.Outcome;
 import link.botwmcs.ltsxcore.api.management.SnapshotResult.Publication;
 import link.botwmcs.ltsxcore.api.management.SnapshotScope;
-import link.botwmcs.ltsxcore.api.permission.LtsxPerm;
+import link.botwmcs.ltsxcore.api.permission.ModulePermissions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,7 +46,7 @@ final class SnapshotPublisher implements AutoCloseable {
     private final long startedAt;
     private volatile Thread owner = Thread.currentThread();
     private String releaseId;
-    private LtsxPerm permissions;
+    private ModulePermissions permissions;
     private Source source;
     private int ticks;
     private Version current;
@@ -64,7 +64,7 @@ final class SnapshotPublisher implements AutoCloseable {
         startedAt = nanos.getAsLong();
     }
 
-    void start(String releaseId, LtsxPerm permissions, Source source) {
+    void start(String releaseId, ModulePermissions permissions, Source source) {
         if (Thread.currentThread() != owner || this.source != null) throw new IllegalStateException("Invalid startup");
         this.releaseId = releaseId;
         this.permissions = permissions;

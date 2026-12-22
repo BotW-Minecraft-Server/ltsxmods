@@ -9,7 +9,9 @@ import link.botwmcs.ltsxcore.client.api.chat.ChatLine;
 import link.botwmcs.ltsxcore.client.api.chat.ChatLineHandle;
 import link.botwmcs.ltsxcore.client.api.chat.ChatLineId;
 import link.botwmcs.ltsxcore.client.api.chat.ComponentChatLine;
-import link.botwmcs.ltsxcore.client.api.chat.LtsxChat;
+import link.botwmcs.ltsxcore.client.api.chat.ClientChat;
+import link.botwmcs.ltsxcore.client.api.networking.ClientNetworking;
+import link.botwmcs.ltsxcore.client.module.ClientRegistrations;
 import link.botwmcs.ltsxcore.client.gui.components.chat.ChatInputPreview;
 import link.botwmcs.ltsxcore.client.mixin.ChatComponentAccess;
 import net.minecraft.client.Minecraft;
@@ -28,7 +30,7 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 /** Owns the received lines. Sent history, drafts and screen lifecycle remain in ChatComponent. */
-public final class LtsxChatComponent extends ChatComponent implements LtsxChat {
+public final class LtsxChatComponent extends ChatComponent {
     private final Minecraft client;
     private final ChatHistory history;
     private @Nullable ChatFrame frame;
@@ -40,20 +42,66 @@ public final class LtsxChatComponent extends ChatComponent implements LtsxChat {
     }
 
     public static LtsxChatComponent get() {
-        return (LtsxChatComponent) LtsxChat.get();
+        var client = Minecraft.getInstance();
+        if (!client.isSameThread()) throw new IllegalStateException("Chat requires the client thread");
+        if (client.gui == null || !(client.gui.getChat() instanceof LtsxChatComponent chat)) {
+            throw new IllegalStateException("LTSX chat is not available");
+        }
+        return chat;
     }
 
-    @Override
-    public ChatLineHandle addLine(ChatLine line) {
-        return addLine(LtsxCore.MOD_ID, line);
+    // The HUD can survive a Play connection. Never give a module the long-lived component as its view.
+    private View view = new View(null);
+
+    public ClientChat view() {
+        return view;
     }
 
-    @Override
-    public ChatLineHandle addLine(String moduleId, ChatLine line) {
-        history.checkThread();
-        if (moduleId.isBlank()) throw new IllegalArgumentException("Empty chat module ID");
-        var message = new GuiMessage(client.gui.getGuiTicks(), line.content(), null, GuiMessageSource.SYSTEM_CLIENT, null);
-        return history.add(message, line, moduleId, null);
+    public void beginSession(ClientNetworking session) {
+        view = new View(session);
+    }
+
+    public void endSession() {
+        view = new View(null);
+        // Preserve local history across reconfiguration, with fresh handles and no remote deliveries.
+        history.restore(history.save());
+        frame = null;
+    }
+
+    private final class View implements ClientChat {
+        private final @Nullable ClientNetworking session;
+
+        private View(@Nullable ClientNetworking session) {
+            this.session = session;
+        }
+
+        private void check() {
+            history.checkThread();
+            if (view != this || get() != LtsxChatComponent.this || (session != null && !session.isCurrent())) {
+                throw new IllegalStateException("Inactive chat view");
+            }
+        }
+
+        @Override public ChatLineHandle addLine(ChatLine line) {
+            return addLine(LtsxCore.MOD_ID, line);
+        }
+
+        @Override public ChatLineHandle addLine(String moduleId, ChatLine line) {
+            check();
+            if (moduleId.isBlank()) throw new IllegalArgumentException("Empty chat module ID");
+            var message = new GuiMessage(client.gui.getGuiTicks(), line.content(), null, GuiMessageSource.SYSTEM_CLIENT, null);
+            return history.add(message, line, moduleId, null);
+        }
+
+        @Override public boolean scrollTo(ChatLineId id) {
+            check();
+            return LtsxChatComponent.this.scrollTo(id);
+        }
+
+        @Override public void scrollToBottom() {
+            check();
+            resetChatScroll();
+        }
     }
 
     public ChatLineHandle addRemote(String moduleId, ChatMessageId id, ChatLine line) {
@@ -84,7 +132,7 @@ public final class LtsxChatComponent extends ChatComponent implements LtsxChat {
         var handle = history.add(message, ComponentChatLine.received(message), LtsxCore.MOD_ID, null);
         if (handle.isPresent()) {
             ((ChatComponentAccess) (Object) this).ltsxcore$logChatMessage(message);
-            RECEIVED.invoker().onReceived(message, handle);
+            ClientRegistrations.RECEIVED.invoker().onReceived(message, handle);
         }
     }
 
@@ -163,8 +211,7 @@ public final class LtsxChatComponent extends ChatComponent implements LtsxChat {
         frame = null;
     }
 
-    @Override
-    public boolean scrollTo(ChatLineId id) {
+    private boolean scrollTo(ChatLineId id) {
         history.checkThread();
         var metrics = metrics();
         int viewport = getLinesPerPage() * metrics.lineHeight();
@@ -176,12 +223,6 @@ public final class LtsxChatComponent extends ChatComponent implements LtsxChat {
             }
         }
         return false;
-    }
-
-    @Override
-    public void scrollToBottom() {
-        history.checkThread();
-        resetChatScroll();
     }
 
     /** Full painted width including the scaled gutters, even with an empty history. */
