@@ -75,17 +75,16 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 ## 第一阶段规划
 
-`ltsxcore` 截至步骤 6 已提供 **9 组公共 API**。第一阶段计划扩展到 **13 组**。
+`ltsxcore` 截至步骤 6.1 已提供 **10 组公共 API**。第一阶段计划扩展到 **13 组**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
 - **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。
 
-**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。下一步从 6.1 开始。以下四项均为计划，完成后进入[步骤 7 故障与重开](docs/LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
+**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。[步骤 6.1 原版存档与跨模块服务](docs/LTSXCORE-P1.md#步骤-61-验证记录)已通过 ST1–ST8。六类存档由模块[声明和绑定](modules/README.md#原版对象存档)，无需启用数据库。下一步是 6.2，完成下表三项后进入[步骤 7 故障与重开](docs/LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
 
 | 待开发 | 交付范围 |
 |---|---|
-| [6.1 Storage 与跨模块服务](docs/LTSXCORE-P1.md#步骤-61-storage-与跨模块服务) | 封装原版存档，按六种对象作用域保存。通过已有 Service Registry 联验跨模块调用 |
-| [6.2 Accessory](docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) | 封装 Trinkets 的槽位、装备行为与同步，先核验 26.1 Fabric 依赖 |
+| [6.2 Accessory](docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) | 按 [6.2.1–6.2.8](docs/LTSXCORE-P1.md#饰品实施顺序) 验证 Trinkets 双端依赖，支持玩家与其他生物的标准槽位、模块扩展、动态容量和装备行为 |
 | [6.3 WorldGen](docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) | 增加可选 LTSX 预设与生成框架，保留原版预设，允许模块为不同维度实现生成器。正式地形算法单独开发 |
 | [6.4 Dimension](docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) | 多世界创建、导入、动态装卸、传送、重置与删除，独立授权并保护存档 |
 
@@ -93,7 +92,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 模块在自己的 `onStart` 调用 `runtime.config().request("main", AssistantConfig.class, AssistantConfig::new)`。核心管理 `config/ltsx/<modId>/main.json`，同一个文件可以包含开关、范围、区间、枚举、列表和嵌套分类。运行期只读内存，完整示例见[配置类与模块接入](docs/LTSXCORE-P1.md#模块接入示例)。
 
-P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。核心负责文件、连接、事务和迁移。无表请求时只生成核心配置，不开库，也不启动数据库线程。
+P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。表所属模块维护[结构版本与迁移 SQL](docs/LTSX-API-DESIGN.md#数据版本与迁移职责)，核心管理文件和连接，在启动事务中执行并校验迁移。无表请求时只生成核心配置，不开库，也不启动数据库线程。
 
 服务端模块通过 [runtime.chat()](modules/README.md#服务端聊天投递) 向指定玩家发送和更新消息、处理卡片点击。受保护的操作通过 `context.action()` 传递原始身份。客户端模块在 [LtsxClient.register](modules/README.md#客户端接入) 中登记聊天和网络扩展，通过 [LtsxClient.chat()](modules/README.md#添加与修改消息) 添加原版组件、富文本或[交互卡片](modules/README.md#交互卡片)，用句柄原位更新。聊天装饰沿用原版 `ChatType`。普通聊天输入 `&` 可选择格式码，输入框上方实时预览富文本。模块可[注册聊天补全](modules/README.md#注册聊天补全)和[复用滑动动画](modules/README.md#复用滑动动画)。`/` 命令补全沿用原版。
 

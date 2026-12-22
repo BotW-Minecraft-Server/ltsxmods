@@ -346,23 +346,109 @@ private float slideTop(float bottom, float height, boolean open) {
 
 | 回调 | 本服对象的职责 |
 |---|---|
-| `onStart(server, runtime)` | 获取资源，按需登记共享对象。用 `runtime.moduleId()` 标识模块，`runtime.serverId()` 区分不同开服 |
+| `onStart(server, runtime)` | 获取资源，绑定存档键，按需登记共享对象。用 `runtime.moduleId()` 标识模块，`runtime.serverId()` 区分不同开服 |
 | `onReady()` | 所有模块的 `onStart` 成功后绑定必需服务、建立本服监听。等所有模块就绪后，`runtime.isRunning()` 才返回 `true` |
-| `onStopping()` | 正常停服时停止发布事件，完成需要在线世界的收尾。此时 `isRunning()` 已返回 `false` |
+| `onStopping()` | 正常停服时停止发布事件，完成需要在线世界的收尾。此时 `isRunning()` 已返回 `false`，Storage 句柄已失效 |
 | `onStop()` | 释放本模块创建的资源，清除本服引用。即使只完成部分初始化或跳过 `onStopping` 也应安全执行 |
 
 ## 数据归属与计划中的扩展
 
 当前可用的 [Database API](../docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过 `runtime.database()` 管理模块表、授权和事务。需要对外查询的余额、批量统计、方块变更日志和反作弊记录适合放入数据库。服务登记不会授予表权限。
 
-**以下为步骤 6.1–6.4 的设计，当前模板尚无这些入口。**
+### 原版对象存档
+
+[Storage API](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/storage/) 用原版保存游戏状态。模块在 `register` 声明，捕获类型化的键。每次开服在自己的 `onStart` 绑定，等所有模块就绪后再在服务器线程访问。无需建表，也无需单独写文件。
+
+| `registration.storage()` 的方法 | `runtime.storage().bind(key)` 的返回类型 | 操作时传入的目标 |
+|---|---|---|
+| `global` | `GlobalStorage<T>` | 当前 `MinecraftServer`，整份存档共享 |
+| `dimension` | `DimensionStorage<T>` | 当前 `ServerLevel`，主世界、下界等各有一份 |
+| `player` | `PlayerStorage<T>` | 在线的 `ServerPlayer`，重生、重连后重新取人 |
+| `chunk` | `ChunkStorage<T>` | 已加载的 `LevelChunk` |
+| `entity` | `EntityStorage<T>` | 当前已加载的非玩家 `Entity` |
+| `blockEntity` | `BlockEntityStorage<T>` | 已加载区块中仍在原位的 `BlockEntity` |
+
+下面用一个整数记录玩家专精等级。假定 v1 的字段名为 `rank`，v2 改为 `level`。`logica:mastery` 是模块自己的稳定 ID。把两个类分别放进示例模块的同名文件。已有入口时，合并到已有的 `register` 和生命周期工厂中。
+
+```java
+package link.botwmcs.logica;
+
+import com.mojang.serialization.Codec;
+import link.botwmcs.ltsxcore.api.module.LtsxModule;
+import link.botwmcs.ltsxcore.api.module.ModuleRegistration;
+import link.botwmcs.ltsxcore.api.storage.PlayerDeathPolicy;
+import link.botwmcs.ltsxcore.api.storage.StorageDefinition;
+import net.minecraft.resources.Identifier;
+
+public final class LogicaModule implements LtsxModule {
+    @Override public void register(ModuleRegistration registration) {
+        var definition = StorageDefinition.builder(
+                Identifier.parse("logica:mastery"), Codec.INT.fieldOf("level").codec())
+            .version(2)
+            .defaults(() -> 0)
+            .validate(level -> level >= 0)
+            .deathPolicy(PlayerDeathPolicy.KEEP)
+            .migration((from, to, data) -> {
+                if (from != 1 || to != 2) throw new IllegalArgumentException();
+                data.putInt("level", data.getInt("rank").orElseThrow());
+                data.remove("rank");
+                return data;
+            }).build();
+        var key = registration.storage().player(definition);
+        registration.lifecycle(() -> new LogicaRuntime(key));
+    }
+}
+```
+
+```java
+package link.botwmcs.logica;
+
+import link.botwmcs.ltsxcore.api.module.ModuleLifecycle;
+import link.botwmcs.ltsxcore.api.module.ModuleRuntime;
+import link.botwmcs.ltsxcore.api.storage.PlayerStorage;
+import link.botwmcs.ltsxcore.api.storage.StorageKey;
+import link.botwmcs.ltsxcore.api.storage.StorageResult;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+final class LogicaRuntime implements ModuleLifecycle {
+    private final StorageKey<PlayerStorage<Integer>> key;
+    private PlayerStorage<Integer> mastery;
+
+    LogicaRuntime(StorageKey<PlayerStorage<Integer>> key) { this.key = key; }
+
+    @Override public void onStart(MinecraftServer server, ModuleRuntime runtime) {
+        mastery = runtime.storage().bind(key);
+    }
+
+    // 只由本模块在完成身份、权限与业务检查后调用。
+    StorageResult<Integer> advance(ServerPlayer player) {
+        var current = mastery.getOrCreate(player);
+        if (!current.successful()) return current;
+        return mastery.update(player, Math::incrementExact);
+    }
+}
+```
+
+- **读取与创建。** `find` 缺失时返回 `MISSING`。`has` 和 `remove` 仅在确认缺失时成功返回 `false`。`getOrCreate` 仅在缺失时调用默认工厂。`set` 可创建或替换，`update` 只修改已有值。先看 `successful()` 再读 `value()`。成功仅说明内存已生效，写盘随原版保存。查询旧记录可能触发迁移。
+- **生命周期。** 玩家死亡默认 `CLEAR`，需要继承时明确选 `KEEP`。跨维度和正常重连保留两类记录。旧对象、已卸载对象及已停止的服返回 `UNAVAILABLE`。活动期跨线程访问会抛出 `IllegalStateException`。同模块回调内再次访问返回 `BUSY`。不得缓存跨服句柄。
+- **版本。** 每个作用域内的资源 ID 唯一，命名空间必须等于模块 ID。版本从正整数开始。预期需要迁移时让业务 `Codec` 编码成 `CompoundTag`，标量可像示例一样用 `fieldOf` 包装。Core 只将独立的业务副本交给迁移器。确有历史无版本存档时，可实现 `StorageMigration.recognizesUnversioned` 严格识别完整旧结构，再按来源版本 0 转换。缺省拒绝。迁移、校验和更新回调都应无外部副作用。
+- **故障。** 校验、回调、版本、迁移及编解码失败时，按 [StorageResult.Status](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/storage/StorageResult.java) 降级。不能用默认值覆盖原件。版本升级和迁移样本由模块维护，详见[数据版本与迁移职责](../docs/LTSX-API-DESIGN.md#数据版本与迁移职责)。
+- **统计。** `/ltsx core metrics module logica` 可查本服读数。每个有声明的作用域占用 9 个模块指标，计入现有 128 项限额。将 `storage.<作用域>.` 下的名字留给 Core。更新和数据库请求分别统计。
+
+### 后续扩展
+
+步骤 6.2–6.4 仍在计划中。
 
 | 业务需求 | 拟采用的接口和责任 |
 |---|---|
-| 保存对象状态 | [Storage](../docs/LTSXCORE-P1.md#步骤-61-storage-与跨模块服务) 在声明期定义数据类型，随存档、维度、玩家、区块、实体或方块实体保存。无需请求数据库表 |
-| 提供饰品 | [Accessory](../docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) 封装 Trinkets。由后端保存真实装备，模型留在客户端 |
+| 提供饰品 | [Accessory 实施方案](../docs/LTSXCORE-P1.md#饰品实施顺序) 允许模块共用标准槽位或扩展自有槽位，为 `LivingEntity` 声明饰品和行为。Trinkets 管理真实装备与同步，模型在客户端登记 |
 | 定义矿物、结构、群系、地形或完整生成器 | [WorldGen](../docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) 在创建世界前收集定义，生成期间不查询业务服务或数据库 |
 | 定义或操作多个维度 | [Dimension](../docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) 分开处理固定声明和运行期实例。传送前等待就绪，卸载后释放引用 |
+
+**饰品接入示例（6.2 设计，尚不可调用）。** Logica 和 LogicB 的戒指都可以引用 `AccessorySlots.RING`。Logica 通过 `registration.accessories()` 声明戒指，运行时通过 `runtime.accessories()` 按来源增加或撤销转生提供的额外位置。Storage 只保存解锁进度。若要给宠物换装，须同时校验玩家权限、宠物归属和物品来源。见[安全穿脱](../docs/LTSXCORE-P1.md#625-查询与安全穿脱)和[容量变更](../docs/LTSXCORE-P1.md#626-属性动态容量与事件)。
+
+**饰品显示（规划）。** [6.2.7](../docs/LTSXCORE-P1.md#627-客户端模型同步与持久化) 中，模块通过 `LtsxClient.register` 回调里的 `registration.accessories().registerRenderer` 绑定基础渲染器。使用当帧挂点绘制原版物品或模型，无需安装 Hwei。后续需要骨骼动画或装备页预览时，由 [Core 客户端适配层接入 Hwei](../docs/HWEI-DESIGN.md#饰品渲染分工)。模块提供素材与动作条件，世界和预览共用模型定义，各自持有动画实例。
 
 例如 LogicB 要增加玩家专精时，按[共享本服实例](#共享本服实例)绑定 Logica 的 `MasteryService`，将本次有效操作交给它复核。Logica 通过 Storage 修改玩家状态，可独立向数据库写入排行榜副本。排行榜写入失败不改变玩家存档。跨维度记录须区分实际维度实例，不能只凭同名 ID 恢复旧数据。
 

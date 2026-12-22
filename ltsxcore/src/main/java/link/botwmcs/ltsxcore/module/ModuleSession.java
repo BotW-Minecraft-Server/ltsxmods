@@ -21,12 +21,16 @@ import link.botwmcs.ltsxcore.management.ManagementSession;
 import link.botwmcs.ltsxcore.management.ModuleReport;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import link.botwmcs.ltsxcore.service.ServiceTable;
+import link.botwmcs.ltsxcore.api.storage.ModuleStorage;
+import link.botwmcs.ltsxcore.storage.StorageRegistry;
+import link.botwmcs.ltsxcore.storage.StorageSession;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +51,7 @@ final class ModuleSession {
     private final SnapshotPublisher snapshots = new SnapshotPublisher(serverId);
     private final ConfigManager configs;
     private final DatabaseManager database;
+    private final List<StorageSession> storage = new ArrayList<>();
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
@@ -64,7 +69,8 @@ final class ModuleSession {
 
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
                            ModulePermissions permissions, ModuleConfig config, ModuleDatabase database,
-                           ModuleManagement management, ModuleChat chat, ModuleNetworking networking) implements ModuleRuntime {
+                           ModuleManagement management, ModuleChat chat, ModuleNetworking networking,
+                           ModuleStorage storage) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
         @Override public SnapshotResult snapshot(ActionContext actor, SnapshotScope scope) {
@@ -102,7 +108,7 @@ final class ModuleSession {
                 if (previous != null) throw new IllegalStateException("Lifecycle instance shared with " + previous);
 
                 step = "onStart";
-                startModule(server, id, instance);
+                startModule(server, id, instance, module.storage());
                 directory.started(id, System.nanoTime() - before);
             }
 
@@ -129,6 +135,8 @@ final class ModuleSession {
             database.start();
             step = "management.start";
             management.start();
+            step = "storage.start";
+            storage.forEach(StorageSession::start);
             step = "networking.start";
             network.start(chat::disconnect);
             directory.running();
@@ -153,7 +161,7 @@ final class ModuleSession {
         }
     }
 
-    private void startModule(MinecraftServer server, String id, ModuleLifecycle instance) {
+    private void startModule(MinecraftServer server, String id, ModuleLifecycle instance, StorageRegistry definitions) {
         services.onStart(id, registry ->
                 configs.onStart(id, config ->
                 database.onStart(id, db ->
@@ -161,10 +169,13 @@ final class ModuleSession {
                 network.onStart(id, channels ->
                 chat.onStart(id, messages -> {
                     var view = permissions.forModule(id);
-                    var context = new Context(id, this, registry, view, config, db, reports, messages, channels);
+                    var data = new StorageSession(server, definitions, reports);
+                    storage.add(data);
+                    var context = new Context(id, this, registry, view, config, db, reports, messages, channels, data.view());
                     // 所有入口校验完成后再登记。onStart 中途失败仍需清理。
                     started.put(id, new RunningModule(instance, permissions, view));
                     instance.onStart(server, context);
+                    data.finishBinding();
                 }))))));
     }
 
@@ -246,6 +257,7 @@ final class ModuleSession {
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
+        closeStorage();
         network.close();
         chat.close();
         snapshots.close();
@@ -276,6 +288,7 @@ final class ModuleSession {
     }
 
     private void closeModules(Throwable startupFailure) {
+        closeStorage();
         if (network != null) network.close();
         if (chat != null) chat.close();
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
@@ -299,5 +312,10 @@ final class ModuleSession {
         }
         directory.stopped(LtsxCore.MOD_ID);
         directory.clear();
+    }
+
+    private void closeStorage() {
+        storage.forEach(StorageSession::close);
+        storage.clear();
     }
 }

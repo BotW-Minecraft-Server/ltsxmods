@@ -11,6 +11,8 @@ import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
 import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
 import link.botwmcs.ltsxcore.networking.NetworkRegistry;
+import link.botwmcs.ltsxcore.api.storage.StorageRegistration;
+import link.botwmcs.ltsxcore.storage.StorageRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModDependency;
 
@@ -32,7 +34,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
 
     record Entry(String id, String name, String version, String definition, Supplier<LtsxModule> load) {}
     record Definition(String id, String name, String version, Supplier<? extends ModuleLifecycle> factory,
-                      List<CommandTree.Route<?>> commands, List<NetworkMessage<?>> messages) {}
+                      List<CommandTree.Route<?>> commands, List<NetworkMessage<?>> messages, StorageRegistry storage) {}
 
     boolean hasCommands() {
         return !CoreCommands.ROUTES.isEmpty() || modules.stream().anyMatch(module -> !module.commands().isEmpty());
@@ -118,8 +120,10 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
                 });
             }
         }
-        return new ModuleCatalog(modules, Map.copyOf(nodes), new NetworkRegistry(ChatPayloads.ALL,
+        var catalog = new ModuleCatalog(modules, Map.copyOf(nodes), new NetworkRegistry(ChatPayloads.ALL,
                 modules.stream().flatMap(module -> module.messages().stream()).toList()));
+        modules.forEach(module -> module.storage().install());
+        return catalog;
     }
 
     private static Definition register(Entry entry, Map<String, String> nodes) {
@@ -132,12 +136,13 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
                 throw new IllegalStateException("Missing lifecycle factory");
             }
             return new Definition(entry.id(), entry.name(), entry.version(), registration.factory,
-                    List.copyOf(registration.commands.values()), List.copyOf(registration.messages.values()));
+                    List.copyOf(registration.commands.values()), List.copyOf(registration.messages.values()), registration.storage);
         } catch (RuntimeException | Error failure) {
             throw new IllegalStateException("Failed to register " + KEY + " " + entry.id()
                     + " (" + entry.definition() + ")", failure);
         } finally {
             registration.closed = true;
+            registration.storage.freeze();
         }
     }
 
@@ -147,6 +152,7 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         private final Thread owner = Thread.currentThread();
         private final Map<String, CommandTree.Route<?>> commands = new LinkedHashMap<>();
         private final Map<String, NetworkMessage<?>> messages = new LinkedHashMap<>();
+        private final StorageRegistry storage;
         private boolean closed;
         private IllegalStateException failure;
         private Supplier<? extends ModuleLifecycle> factory;
@@ -154,6 +160,12 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         Registration(String moduleId, Map<String, String> nodes) {
             this.moduleId = moduleId;
             this.nodes = nodes;
+            storage = new StorageRegistry(moduleId, this::checkOpen, this::reject);
+        }
+
+        @Override public StorageRegistration storage() {
+            checkOpen();
+            return storage;
         }
 
         private void checkOpen() {

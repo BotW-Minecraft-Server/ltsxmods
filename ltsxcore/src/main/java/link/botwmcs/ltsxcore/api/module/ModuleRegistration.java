@@ -3,11 +3,15 @@ package link.botwmcs.ltsxcore.api.module;
 import link.botwmcs.ltsxcore.api.command.ModuleCommands;
 import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
 import link.botwmcs.ltsxcore.api.permission.PermissionRegistration;
+import link.botwmcs.ltsxcore.api.storage.StorageRegistration;
 
 import java.util.function.Supplier;
 
 /** 只在当前模块的 {@link LtsxModule#register} 回调内可写。 */
 public interface ModuleRegistration {
+    /** 登记本模块的原版持久化数据定义，返回的键按服绑定。 */
+    StorageRegistration storage();
+
     /** 在声明期登记本模块的 Play 消息。 */
     NetworkRegistration networking();
 

@@ -3,6 +3,7 @@
   "package": "link.botwmcs.ltsxcore.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "SavedDataStorageAccessor",
     "PlayerCommandMixin",
     "CommandBlockMixin",
     "ServerFunctionMixin"

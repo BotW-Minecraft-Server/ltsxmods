@@ -49,7 +49,8 @@ LTSX NEXT 只给 LTSX 自己管的专用服务器和配套客户端用。所有�
 
 | 模块 / 角色 | 管什么 | 具体边界 |
 |---|---|---|
-| `ltsxcore` | 模块发现与启停、Service Registry、Management、权限、命令、配置、数据库、聊天和网络 | 找出有哪些模块、协调开服和停服顺序、核对操作是谁发起的、对接 LuckPerms。P1 还计划接入原版存档、饰品、世界生成框架和多世界管理，通用调度以后单独做 |
+| `ltsxcore` | 模块发现与启停、Service Registry、Management、权限、命令、配置、数据库、聊天、网络和原版存档 | 找出有哪些模块、协调开服和停服顺序、核对操作是谁发起的、对接 LuckPerms。P1 还计划接入饰品、世界生成框架和多世界管理，通用调度以后单独做 |
+| [Hwei](HWEI-DESIGN.md)（规划） | LTSX 通用客户端表现框架，负责界面、HUD、绘图、模型、材质、动画和预览 | 先独立构建，随 LTSX 客户端一起交付。Core 决定玩家身上哪件饰品显示在哪个部位，没有 Hwei 也能画出基础模型。是否向社区发布等实际反馈再定 |
 | Assistant | 广播、聊天业务、外观、音乐、界面 | 管广播权限检查、发消息和统计人数，发完后用 Fabric Event 发 `BroadcastSent` 通知；用 Core 的聊天组件显示业务卡片 |
 | Logica | 热力、专精、符文 | 可以直接操作区块、物品和玩家，管专精服务、机器产热和奖励归谁的规则 |
 | LogicB | 自研机械设备和多方块结构 | 直接依赖 Create-Fly，自己注册机器、方块实体、配方和渲染器；用到专精时去调 Logica 的服务 |
@@ -233,7 +234,7 @@ sequenceDiagram
 
 ## 第一阶段要做的 API 清单
 
-第一阶段计划交付 **13 组公共 API**。P0 提供模块与生命周期、服务注册表、权限和命令。P1 到步骤 6 已增加配置、数据库、只读管理、聊天和网络。接下来依次做原版存档、Trinkets 饰品、世界生成框架和多世界管理。业务事件直接用 Fabric Event。通用 Scheduler、监控导出、管理 GUI 和通用管理写入口留到后续。
+第一阶段计划交付 **13 组公共 API**。P0 提供模块与生命周期、服务注册表、权限和命令。P1 到步骤 6.1 已增加配置、数据库、只读管理、聊天、网络和原版存档。接下来依次做 Trinkets 饰品、世界生成框架和多世界管理。业务事件直接用 Fabric Event。通用 Scheduler、监控导出、管理 GUI 和通用管理写入口留到后续。
 
 ### 原先 11 组 API 留哪些、砍哪些
 
@@ -258,7 +259,7 @@ sequenceDiagram
 动手写 P0 代码时配合看 [ltsxcore P0 开发方案](LTSXCORE-P0.md)，里面有详细的[开发顺序](LTSXCORE-P0.md#开发顺序)、[工程结构](LTSXCORE-P0.md#工程结构与交付)、4 组接口调用约定和 [32 项验收对照](LTSXCORE-P0.md#p0-用例对照)。
 
 - **P0：** 跑通模块启动、服务绑定和端到端广播（原生 Fabric Event 用例 `E1–E5` 跟着 P0 一起测）。
-- **P1** 在同一套运行时上补齐 Config、Database API、Management、客户端聊天与服务端投递、Networking 和 4 条管理查询命令。步骤 6.1–6.4 还要加四组，下面列出的新入口是草案。M8 最终核对 13 组 API 的打包。
+- **P1** 在同一套运行时上补齐 Config、Database API、Management、客户端聊天与服务端投递、Networking 和 4 条管理查询命令。步骤 6.1 已加上原版存档。步骤 6.2–6.4 的三组入口还是草案。M8 最终核对 13 组 API 的打包。
 
 两批都要过下面表里的验收项（详细用例见[第一阶段验收清单](#第一阶段验收清单)）：
 
@@ -273,15 +274,15 @@ sequenceDiagram
 | P1 | Management | 模块用 `management()` 调 `health`、`counter`、`gauge`；查询方用 `snapshot` | 模块只能报自己的健康和指标；核心按来源鉴权，返回只读快照 | D1–D11、C2 |
 | P1 | Chat | 服务端通过 `runtime.chat()` 定向投递和更新。客户端用 `LtsxClient.chat()` [添加消息和卡片](../modules/README.md#添加与修改消息)，用 `registration.chat().registerSuggestion` [注册补全](../modules/README.md#注册聊天补全) | 消息可用原版 `ChatType.Bound` 装饰，模块负责业务操作。普通聊天支持 `&` 补全和富文本预览，`/` 命令沿用原版补全 | [CH1–CH18](LTSXCORE-P1.md#聊天专项验收) |
 | P1 | Networking | [声明通道](../modules/README.md#网络通信)，通过 `runtime.networking()` 收发 | 管理连接、方向、限额、分发与按模块统计 | [N1–N8](LTSXCORE-P1.md#networking-专项验收) |
-| P1 · 6.1 | Storage | `registration.storage()` 声明类型，运行时按目标对象访问 | 绑定原版存档，跨模块调用复用 Service Registry，无表也能保存 | [ST1–ST8](LTSXCORE-P1.md#storage-专项验收) |
-| P1 · 6.2 | Accessory | `registration.accessories()`、`runtime.accessories()` | 封装 Trinkets，真实装备由其保存和同步 | [TR1–TR6](LTSXCORE-P1.md#accessory-专项验收) |
+| P1 · 6.1 | Storage | `registration.storage()` 声明，`onStart` 用 [`runtime.storage().bind(key)`](../modules/README.md#原版对象存档) 绑定 | 绑定原版存档，跨模块调用复用 Service Registry，无表也能保存 | [ST1–ST8](LTSXCORE-P1.md#storage-专项验收) |
+| P1 · 6.2 | [Accessory](LTSXCORE-P1.md#饰品实施顺序) | `registration.accessories()`、`runtime.accessories()`，客户端通过 `LtsxClient` 接入 | 玩家和指定生物都能佩戴饰品。模块可以共用戒指位、新增槽位，或按等级和转生进度增减数量。Trinkets 负责保存和同步装备 | [TR1–TR6](LTSXCORE-P1.md#accessory-专项验收) |
 | P1 · 6.3 | WorldGen | `registration.worldgen()` | 可选预设、内容与生成器扩展，支持各维度和模块自定义实现 | [WG1–WG8](LTSXCORE-P1.md#worldgen-专项验收) |
 | P1 · 6.4 | Dimension | `registration.dimensions()`、`runtime.dimensions()` | 多世界目录、动态装卸、传送和受保护的存档操作 | [DIM1–DIM8](LTSXCORE-P1.md#dimension-专项验收) |
 
 客户端在 Fabric `onInitializeClient()` 内调用一次 [LtsxClient.register](../modules/README.md#客户端接入)，按模块登记扩展。运行时通过 `LtsxClient.current()` 获取当前 Play 会话的 `ClientRuntime`，断线或重新配置后旧上下文失效。服务端命令、网络与卡片回调传递同一来源的 `ActionContext`，由最终业务提供方复核。
 
 三个时间点的使用方式记住就行：
-- **声明时**通过 `ModuleRegistration` 登记生命周期回调、权限节点、命令和网络通道。步骤 6.1–6.4 还会收集存档类型、饰品、生成器和固定维度定义。生成器要在创建世界前登记。模块身份由核心直接从 Fabric 入口拿，不用自己报。
+- **声明时**通过 `ModuleRegistration` 登记生命周期回调、权限节点、命令、网络通道和存档类型。步骤 6.2–6.4 还会收集饰品、生成器和固定维度定义。生成器要在创建世界前登记。模块身份由核心直接从 Fabric 入口拿，不用自己报。
 - **开服时**通过 `ModuleRuntime` 拿到绑定自己身份的 `services()`、`permissions()`，P1 增加 `config()`、`database()`、`management()`、`chat()` 和 `networking()`。在 `onStart` 建对象、登记服务、表、指标和网络接收器，在 `onReady` 绑定其他模块的服务和授权表，挂本服监听器。
 - **跑命令时：** 直接从 Brigadier 的 `CommandContext<CommandSourceStack>` 拿参数；要跨模块鉴权时传本次签发的 `ActionContext`。它只负责证明“这操作是谁在这次请求里发起的”，不去包装玩家、参数或消息回执。
 
@@ -622,7 +623,7 @@ Lifecycle 管模块的状态流转：`STARTING → READY → RUNNING → STOPPIN
 
 ## 公共基础设施怎么管
 
-P1 已接入 Database API 和 Networking，计划在步骤 6.1 接入 Storage。Scheduler 以后按需接入。各系统按本服、模块和用途记账，Management 汇总查看。还没启用的功能标明“未启用”。
+P1 已接入 Database API、Networking 和 Storage。Scheduler 以后按需接入。各系统按本服、模块和用途记账，Management 汇总查看。还没启用的功能标明“未启用”。
 
 | 基础设施 | 谁管什么 | Management 里能查什么指标 | 以后可开放的操作 |
 |---|---|---|---|
@@ -657,7 +658,7 @@ P1 已接入 Database API 和 Networking，计划在步骤 6.1 接入 Storage。
 
 ## 分阶段开发路线
 
-[P1 步骤 5.1](LTSXCORE-P1.md#步骤-51-验证记录)已通过分步验收。权限声明和查询已分开，卡片点击保留发起人的操作身份，客户端统一从 `LtsxClient` 登记扩展和获取当前连接。[步骤 6 隔离集成](LTSXCORE-P1.md#步骤-6-验证记录)也已通过。两名玩家实际收到的广播和服务端记录能对上，暂停模拟时还能查温度。接下来先做[步骤 6.1 原版存档与跨模块服务](LTSXCORE-P1.md#步骤-61-storage-与跨模块服务)，完成 6.1–6.4 后再做[步骤 7 故障与重开](LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
+[P1 步骤 5.1](LTSXCORE-P1.md#步骤-51-验证记录)已通过分步验收。权限声明和查询已分开，卡片点击保留发起人的操作身份，客户端统一从 `LtsxClient` 登记扩展和获取当前连接。[步骤 6 隔离集成](LTSXCORE-P1.md#步骤-6-验证记录)也已通过。两名玩家实际收到的广播和服务端记录能对上，暂停模拟时还能查温度。[步骤 6.1 原版存档与跨模块服务](LTSXCORE-P1.md#步骤-61-验证记录)也已通过。下一步封装 Trinkets，完成 6.2–6.4 后再做[步骤 7 故障与重开](LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
 
 | 阶段 | 做什么 | 怎么算过关 |
 |---|---|---|

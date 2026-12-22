@@ -10,6 +10,7 @@ import link.botwmcs.ltsxcore.api.management.SnapshotScope;
 import link.botwmcs.ltsxcore.api.networking.ModuleNetworking;
 import link.botwmcs.ltsxcore.api.permission.ModulePermissions;
 import link.botwmcs.ltsxcore.api.service.ServiceRegistry;
+import link.botwmcs.ltsxcore.api.storage.ModuleStorage;
 
 import java.util.UUID;
 
@@ -32,6 +33,9 @@ public interface ModuleRuntime {
 
     /** 声明和绑定本服共享库的表，运行期异步提交业务数据。 */
     ModuleDatabase database();
+
+    /** 在 onStart 绑定本服的游戏对象存档，不需要申请数据库表。 */
+    ModuleStorage storage();
 
     /** 本服、本模块的健康与指标上报入口。无需登记共享服务。 */
     ModuleManagement management();
