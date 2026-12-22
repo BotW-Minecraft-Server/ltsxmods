@@ -351,6 +351,21 @@ private float slideTop(float bottom, float height, boolean open) {
 | `onStopping()` | 正常停服时停止发布事件，完成需要在线世界的收尾。此时 `isRunning()` 已返回 `false` |
 | `onStop()` | 释放本模块创建的资源，清除本服引用。即使只完成部分初始化或跳过 `onStopping` 也应安全执行 |
 
+## 数据归属与计划中的扩展
+
+当前可用的 [Database API](../docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过 `runtime.database()` 管理模块表、授权和事务。需要对外查询的余额、批量统计、方块变更日志和反作弊记录适合放入数据库。服务登记不会授予表权限。
+
+**以下为步骤 6.1–6.4 的设计，当前模板尚无这些入口。**
+
+| 业务需求 | 拟采用的接口和责任 |
+|---|---|
+| 保存对象状态 | [Storage](../docs/LTSXCORE-P1.md#步骤-61-storage-与跨模块服务) 在声明期定义数据类型，随存档、维度、玩家、区块、实体或方块实体保存。无需请求数据库表 |
+| 提供饰品 | [Accessory](../docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) 封装 Trinkets。由后端保存真实装备，模型留在客户端 |
+| 定义矿物、结构、群系、地形或完整生成器 | [WorldGen](../docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) 在创建世界前收集定义，生成期间不查询业务服务或数据库 |
+| 定义或操作多个维度 | [Dimension](../docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) 分开处理固定声明和运行期实例。传送前等待就绪，卸载后释放引用 |
+
+例如 LogicB 要增加玩家专精时，按[共享本服实例](#共享本服实例)绑定 Logica 的 `MasteryService`，将本次有效操作交给它复核。Logica 通过 Storage 修改玩家状态，可独立向数据库写入排行榜副本。排行榜写入失败不改变玩家存档。跨维度记录须区分实际维度实例，不能只凭同名 ID 恢复旧数据。
+
 ## 声明命令与权限
 
 ### 查询本服运行状态
@@ -378,7 +393,7 @@ private float slideTop(float bottom, float height, boolean open) {
 | `playerAndNative(node, level)` | 查 LP | 查原生等级 | 查原生等级 | 编译等级达标时 |
 | `nativeOnly(level)` | 拒绝 | 查原生等级 | 查原生等级 | 编译等级达标时 |
 
-从步骤 6.5 起，原有的 `console()` 和 `playerAndConsole(node)` 同时允许 RCON。使用 `net.minecraft.server.permissions.PermissionLevel` 指定原生最低等级。例如 `GAMEMASTERS` 为 2，`ADMINS` 为 3，`OWNERS` 为 4。默认命令方块及自动函数为 2，本机专服控制台与 RCON 为 4。
+从 P0 步骤 6.5 起，原有的 `console()` 和 `playerAndConsole(node)` 同时允许 RCON。使用 `net.minecraft.server.permissions.PermissionLevel` 指定原生最低等级。例如 `GAMEMASTERS` 为 2，`ADMINS` 为 3，`OWNERS` 为 4。默认命令方块及自动函数为 2，本机专服控制台与 RCON 为 4。
 
 在模块的 `register` 回调中只调用一次 `registration.lifecycle(...)`。以下用 `/ltsx assistant status` 演示同时允许玩家和原生来源的查询。
 

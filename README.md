@@ -75,30 +75,37 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 ## 第一阶段规划
 
-`ltsxcore` 分两批交付 **9 组公共 API**。
+`ltsxcore` 截至步骤 6 已提供 **9 组公共 API**。第一阶段计划扩展到 **13 组**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
 - **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。
 
-**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。下一步是[步骤 7 故障与重开](docs/LTSXCORE-P1.md#开发顺序)。
+**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。下一步从 6.1 开始。以下四项均为计划，完成后进入[步骤 7 故障与重开](docs/LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
+
+| 待开发 | 交付范围 |
+|---|---|
+| [6.1 Storage 与跨模块服务](docs/LTSXCORE-P1.md#步骤-61-storage-与跨模块服务) | 封装原版存档，按六种对象作用域保存。通过已有 Service Registry 联验跨模块调用 |
+| [6.2 Accessory](docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) | 封装 Trinkets 的槽位、装备行为与同步，先核验 26.1 Fabric 依赖 |
+| [6.3 WorldGen](docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) | 增加可选 LTSX 预设与生成框架，保留原版预设，允许模块为不同维度实现生成器。正式地形算法单独开发 |
+| [6.4 Dimension](docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) | 多世界创建、导入、动态装卸、传送、重置与删除，独立授权并保护存档 |
 
 使用步骤 5.1 之前的权限或客户端入口时，须按[迁移对照](docs/LTSXCORE-P1.md#入口迁移对照)更新并重新编译。
 
 模块在自己的 `onStart` 调用 `runtime.config().request("main", AssistantConfig.class, AssistantConfig::new)`。核心管理 `config/ltsx/<modId>/main.json`，同一个文件可以包含开关、范围、区间、枚举、列表和嵌套分类。运行期只读内存，完整示例见[配置类与模块接入](docs/LTSXCORE-P1.md#模块接入示例)。
 
-P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。核心负责文件、连接、事务和迁移。无表请求时只生成核心配置，不开库或启动数据库线程。
+P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过核心配置 `config/ltsx/ltsxcore/main.json` 管理一个共享 SQLite 文件，默认路径为 `config/ltsx/ltsx.db`。模块提供行类和表构造类，声明字段、初始数据和共享权限，支持类型化读写、参数化 SQL 和跨模块联查。核心负责文件、连接、事务和迁移。无表请求时只生成核心配置，不开库，也不启动数据库线程。
 
 服务端模块通过 [runtime.chat()](modules/README.md#服务端聊天投递) 向指定玩家发送和更新消息、处理卡片点击。受保护的操作通过 `context.action()` 传递原始身份。客户端模块在 [LtsxClient.register](modules/README.md#客户端接入) 中登记聊天和网络扩展，通过 [LtsxClient.chat()](modules/README.md#添加与修改消息) 添加原版组件、富文本或[交互卡片](modules/README.md#交互卡片)，用句柄原位更新。聊天装饰沿用原版 `ChatType`。普通聊天输入 `&` 可选择格式码，输入框上方实时预览富文本。模块可[注册聊天补全](modules/README.md#注册聊天补全)和[复用滑动动画](modules/README.md#复用滑动动画)。`/` 命令补全沿用原版。
 
 模块通过 [registration.networking() 和 runtime.networking()](modules/README.md#网络通信) 声明消息、绑定接收器并收发。发行握手和聊天已经接入，客户端与专服需要同步升级。流量快照按模块和方向统计压缩前载荷，保留[直发基线](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)。
 
-本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家可使用[四条只读查询](docs/LTSXCORE-P1.md#四条管理查询)，包括 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。列表支持 `[module <modId>] [page <n>]`，例如 `/ltsx core metrics module ltsxcore page 2`。每页最多 20 项，翻页时重新授权并标明实际读取的快照版本。业务暂停不改变绑定关系，快照发布失败不影响模块调用。第一阶段的管理功能仅供查询，无需部署外部面板。
+本机控制台、RCON 和拥有 `ltsx.core.inspect` 的玩家可使用[四条只读查询](docs/LTSXCORE-P1.md#四条管理查询)，包括 `/ltsx core status`、`/ltsx core modules`、`/ltsx core services` 和 `/ltsx core metrics`。列表支持 `[module <modId>] [page <n>]`，例如 `/ltsx core metrics module ltsxcore page 2`。每页最多 20 项，翻页时重新授权并标明实际读取的快照版本。业务暂停不改变绑定关系，快照发布失败不影响模块调用。四条查询保持只读，无需部署外部面板。检查权限不授予计划中的维度操作权限。
 
 在隔离工程中使用临时提供方、调用方和测试方块验证原生类型、服务绑定、分端加载与会话失效。另测 Fabric Event 的生命周期、回调线程与异常隔离。以广播为例，直接调用和跨模块转调均检查 `ltsx.assistant.broadcast`。机械动力单独验收，第一阶段无需安装 Create-Fly。
 
 - [ltsxcore P0 开发顺序、工程结构与四组 API 设计](docs/LTSXCORE-P0.md)
 - [P0 发行回归、32 项验收结果与清理记录](docs/LTSXCORE-P0-ACCEPTANCE.md)
-- [P1 开发方案与 86 项验收计划](docs/LTSXCORE-P1.md) · [数据库专项验收](docs/LTSXCORE-P1.md#database-api-专项验收)
+- [P1 开发方案与 116 项验收计划](docs/LTSXCORE-P1.md) · [数据库专项验收](docs/LTSXCORE-P1.md#database-api-专项验收)
 - [第一阶段 API 清单与取舍](docs/LTSX-NEXT.md#第一阶段-api-清单)
 - [权限与广播](docs/LTSX-NEXT.md#权限与广播)
 - [实施路线](docs/LTSX-NEXT.md#实施路线与验收)
@@ -107,6 +114,6 @@ P1 的 [Database API](docs/LTSXCORE-P1.md#database-api-与共享-sqlite) 通过�
 
 ## 后续统一管理与监控
 
-Scheduler、Storage 和 Networking 通过模块身份记录任务、存储操作与消息流量。模块主动上报热力、专精等业务指标。Prometheus 采集脱敏指标，Grafana 展示历史趋势。游戏内开发人员 GUI 通过服务器查询同一份快照。后续管理操作单独授权、校验和审计。
+Database、Storage 和 Networking 分别按模块记录数据库请求、存档操作和消息流量。Management 汇总指标。后续按需接入 Scheduler、Prometheus、Grafana 和游戏内开发人员 GUI。
 
-P1 为 SQLite 提供专用执行队列。后续 Storage 基于 Database API 处理业务写入合并与恢复，按需接入 `LtsxScheduler` 的 I/O 调度。计算任务先测量同步路径，再决定是否并行。服务器线程采集快照，后台计算或执行 I/O，后续 tick 按预算校验和提交结果，再触发 Fabric Event。调度器与热力并行计算单独验收，第一阶段无需业务线程池。
+**[Storage 与 Database 各自独立](docs/LTSX-NEXT.md#storage-与-database-的分工)。** 玩家专精、机器状态和维度进度随原版对象保存。对外余额、大量统计、方块变更和反作弊记录由 Database 管理。模块可显式将存档快照写入数据库备份，副本不自动回写。SQLite 使用专用执行队列，通用调度和热力并行计算单独验收。

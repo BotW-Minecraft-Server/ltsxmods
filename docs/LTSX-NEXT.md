@@ -12,7 +12,7 @@ LTSX NEXT 只服务于 LTSX 自主管理的专用服务器和配套客户端。�
 | 谁定义接口，谁能操作游戏 | [ltsxcore 与模块职责](#ltsxcore-与模块职责) · [模块开发规范](#模块开发规范) · [原版机制与 Mixin](#原版机制与-mixin) |
 | 如何声明依赖、选择调用方式 | [模块 API 的管理与调用](#模块-api-的管理与调用) · [模块发现与生命周期](#模块发现与生命周期) · [直接调用、Service Registry 与 Fabric Event](#模块间通信) |
 | 如何统一查看模块与资源 | [Management 统一管理](#management-统一管理) · [公共基础设施的管理](#公共基础设施的管理) · [Grafana 与游戏内开发人员 GUI](#grafana-与游戏内开发人员-gui) |
-| 第一个版本如何开发和验收 | [第一阶段 API 清单](#第一阶段-api-清单) · [权限与广播](#权限与广播) · [命令与基础服务](#命令与基础服务) · [Database API 与共享 SQLite](#database-api-与共享-sqlite) · [实施路线与验收](#实施路线与验收) · [第一阶段验收标准](#第一阶段验收标准) |
+| 第一个版本如何开发和验收 | [第一阶段 API 清单](#第一阶段-api-清单) · [权限与广播](#权限与广播) · [命令与基础服务](#命令与基础服务) · [原版存档与数据库的选择](#storage-与-database-的分工) · [Database API 与共享 SQLite](#database-api-与共享-sqlite) · [实施路线与验收](#实施路线与验收) · [第一阶段验收标准](#第一阶段验收标准) |
 | 如何扩展业务 | [机械动力与 Create-Fly](#机械动力与-create-fly) · [第三方模组集成](#第三方模组集成) · [游戏数据与执行规则](#游戏数据与执行规则) · [网络与分端](#网络与分端) |
 | 何时引入多线程，如何安全写回 | [多线程工作流程与 Scheduler](#多线程工作流程与-scheduler) |
 
@@ -36,7 +36,7 @@ LTSX NEXT 只服务于 LTSX 自主管理的专用服务器和配套客户端。�
 
 | 所有者 | 负责 | 具体边界 |
 |---|---|---|
-| `ltsxcore` | 模块与生命周期、Service Registry、Management、权限、命令、配置、数据库、聊天和网络 | 识别模块、协调启动与关闭、核验操作来源、接入 LuckPerms。后续统一管理 Scheduler 和 Storage 的资源与指标 |
+| `ltsxcore` | 模块与生命周期、Service Registry、Management、权限、命令、配置、数据库、聊天和网络。P1 计划增加原版存档、饰品、世界生成框架和维度管理 | 识别模块、协调启停、核验操作来源、接入 LuckPerms，统一资源归属和指标。Scheduler 后续单独接入 |
 | Assistant | 广播、聊天业务、外观、音乐、界面 | 负责广播授权、实际投递与计数，通过 Fabric Event 发送 `BroadcastSent` 通知，通过 Core 聊天组件提供业务卡片 |
 | Logica | 热力、专精、符文 | 可直接访问区块、物品和玩家，维护专精服务、机器产热和奖励归属规则 |
 | LogicB | 自有机械设备和多方块结构 | 直接依赖 Create-Fly，自己注册机器、方块实体、配方和渲染器，按需使用 Logica 的专精服务 |
@@ -132,7 +132,7 @@ distribution/                    发行清单、分端装配与依赖校验
 
 | 运行时制品 | 随包交付的内容 | 依赖示例 |
 |---|---|---|
-| `ltsxcore.jar` | 九组基础 API、服务注册表、管理查询与平台实现 | 第一阶段不含通用事件总线、业务实现、外部监控服务或开发人员 GUI |
+| `ltsxcore.jar` | 第一阶段计划的 13 组基础 API、服务注册表、管理查询与平台实现 | 第一阶段不含通用事件总线、业务实现、外部监控服务或开发人员 GUI |
 | `assistant.jar` | `BroadcastService`、`BroadcastSentCallback`、`BroadcastSent`、广播权限常量及 Assistant 的实现与资源 | 使用 `ltsxcore` |
 | `probe.jar` | 仅供测试的命令和监听器 | 使用 `ltsxcore` 与 Assistant，不复制广播接口或事件类 |
 | `logica.jar` | `MasteryService`、`MasteryLevelUpEvent`、专精实现及自有内容 | 后续阶段加入，使用广播功能时声明 Assistant |
@@ -205,7 +205,7 @@ sequenceDiagram
 
 ## 第一阶段 API 清单
 
-**第一阶段提供 9 组公共 API。** P0 提供模块与生命周期、Service Registry、权限和命令。P1 增加 Config、Database API、Management、Chat 和 Networking。运营人员通过命令查看状态，模块端可以登记自己的监控数据。业务事件直接使用 Fabric Event。Scheduler、Storage、监控导出、管理 GUI 和管理写操作分期接入。
+**第一阶段计划交付 13 组公共 API。** P0 提供模块与生命周期、Service Registry、权限和命令。P1 截至步骤 6 已增加 Config、Database、Management、Chat 和 Networking。后续四组为 [Storage](LTSXCORE-P1.md#步骤-61-storage-与跨模块服务)、[Accessory](LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets)、[WorldGen](LTSXCORE-P1.md#步骤-63-worldgen-生成框架) 和 [Dimension](LTSXCORE-P1.md#步骤-64-dimension-多世界管理器)。业务事件使用 Fabric Event。通用 Scheduler、监控导出、管理 GUI 与通用管理写入口另行规划。
 
 ### 原 11 组 API 逐项评估
 
@@ -229,7 +229,7 @@ sequenceDiagram
 
 实施 P0 时参阅 [ltsxcore P0 开发方案](LTSXCORE-P0.md)，其中列出[开发顺序](LTSXCORE-P0.md#开发顺序)、[工程结构](LTSXCORE-P0.md#工程结构与交付)、四组接口的调用约定和 [32 项验收对照](LTSXCORE-P0.md#p0-用例对照)。
 
-P0 独立完成模块启动、服务绑定与端到端广播。P1 在同一套运行时上增加配置、共享 SQLite 数据库、Management、客户端聊天与服务端投递、Networking 和四条管理查询命令。两批都必须通过。下表对应[第一阶段验收标准](#第一阶段验收标准)。原生 Fabric Event 的集成用例 E1–E5 随 P0 验证。M8 在 P1 检查九组 API 的最终打包结果。
+P0 独立完成模块启动、服务绑定与端到端广播。P1 截至步骤 6 在同一套运行时上增加配置、共享 SQLite 数据库、Management、客户端聊天与服务端投递、Networking 和四条管理查询命令。两批都必须通过。下表对应[第一阶段验收标准](#第一阶段验收标准)。原生 Fabric Event 的集成用例 E1–E5 随 P0 验证。M8 在 P1 核对全部 13 组 API 的归属。表中步骤 6.1–6.4 的入口是设计草案，尚未实现。
 
 | 优先级 | API | 最小操作 | 约束 | 验收 |
 |---|---|---|---|---|
@@ -242,10 +242,14 @@ P0 独立完成模块启动、服务绑定与端到端广播。P1 在同一套�
 | P1 | Management | 模块通过 `management()` 使用 `health`、`counter`、`gauge`。查询入口使用 `snapshot` | 模块只上报自身健康与指标。核心按来源授权，返回只读视图 | D1–D11、C2 |
 | P1 | Chat | 服务端通过 `runtime.chat()` 定向投递和更新。客户端用 `LtsxClient.chat()` [添加消息和卡片](../modules/README.md#添加与修改消息)，用 `registration.chat().registerSuggestion` [注册补全](../modules/README.md#注册聊天补全) | 消息可用原版 `ChatType.Bound` 装饰，模块负责业务操作。普通聊天支持 `&` 补全和富文本预览，`/` 命令沿用原版补全 | [CH1–CH18](LTSXCORE-P1.md#聊天专项验收) |
 | P1 | Networking | [声明通道](../modules/README.md#网络通信)，通过 `runtime.networking()` 收发 | 管理连接、方向、限额、分发与按模块统计 | [N1–N8](LTSXCORE-P1.md#networking-专项验收) |
+| P1 · 6.1 | Storage | `registration.storage()` 声明类型，运行时按目标对象访问 | 绑定原版存档，跨模块调用复用 Service Registry，无表也能保存 | [ST1–ST8](LTSXCORE-P1.md#storage-专项验收) |
+| P1 · 6.2 | Accessory | `registration.accessories()`、`runtime.accessories()` | 封装 Trinkets，真实装备由其保存和同步 | [TR1–TR6](LTSXCORE-P1.md#accessory-专项验收) |
+| P1 · 6.3 | WorldGen | `registration.worldgen()` | 可选预设、内容与生成器扩展，支持各维度和模块自定义实现 | [WG1–WG8](LTSXCORE-P1.md#worldgen-专项验收) |
+| P1 · 6.4 | Dimension | `registration.dimensions()`、`runtime.dimensions()` | 多世界目录、动态装卸、传送和受保护的存档操作 | [DIM1–DIM8](LTSXCORE-P1.md#dimension-专项验收) |
 
 客户端在 Fabric `onInitializeClient()` 内调用一次 [LtsxClient.register](../modules/README.md#客户端接入)，按模块登记扩展。运行时通过 `LtsxClient.current()` 获取当前 Play 会话的 `ClientRuntime`，断线或重新配置后旧上下文失效。服务端命令、网络与卡片回调传递同一来源的 `ActionContext`，由最终业务提供方复核。
 
-- **声明时**使用 `ModuleRegistration` 声明生命周期回调、权限节点、网络通道和命令。核心从 Fabric 入口取得模块身份。
+- **声明时**使用 `ModuleRegistration` 声明生命周期回调、权限节点、网络通道和命令。核心从 Fabric 入口取得模块身份。步骤 6.1–6.4 的类型与定义也在此阶段收集。生成器注册早于世界创建，不能延迟到 `onStart`。
 - **开服时**模块通过 `ModuleRuntime` 取得绑定自身身份的 `services()` 和 `permissions()`，P1 增加 `config()`、`database()`、`management()`、`chat()` 和 `networking()`。`onStart` 创建对象，登记服务、表、指标和网络接收器。`onReady` 绑定服务与授权表，注册本服 Fabric 监听器。
 - **执行命令时**模块直接读取 Brigadier 的 `CommandContext<CommandSourceStack>`。需要跨模块授权时传递本次 `ActionContext`。它只证明操作来源和作用域，不包装玩家、命令参数或消息回执。
 
@@ -456,7 +460,7 @@ ltsxcore 通过 [Fabric 26.1 的 `CommandRegistrationCallback`](https://raw.gith
 | `/ltsx core services` | 同上 | 本服已登记的服务类型、提供模块和已绑定模块。尚无绑定方时显示空列表 |
 | `/ltsx core metrics` | 同上 | 按模块列出指标名、含义、单位、数值与新鲜度 |
 
-[四条核心查询](LTSXCORE-P1.md#四条管理查询)统一读取 Management 快照，返回开服标识和实际版本。列表接受 `[module <modId>] [page <n>]`，每页最多 20 项。每次翻页都复核授权。`ltsx.assistant.status` 只允许查询业务状态，不能通过它取得核心诊断数据。首阶段不提供管理写命令。
+[四条核心查询](LTSXCORE-P1.md#四条管理查询)统一读取 Management 快照，返回开服标识和实际版本。列表接受 `[module <modId>] [page <n>]`，每页最多 20 项。每次翻页都复核授权。`ltsx.assistant.status` 只允许查询业务状态，不能通过它取得核心诊断数据。步骤 6.4 计划在 `/ltsx core world` 下提供维度操作，单独校验来源和操作权限，`ltsx.core.inspect` 不授予任何写权限。
 
 - 每条命令显式声明来源策略，所有玩家路径必须指定节点。`/ltsx core` 是 `ltsxcore` 保留的管理命令路径，其他模块不得占用。路径冲突或引用未登记节点时在构树前失败。帮助与补全遵循同一策略，执行时始终重新判断。
 - 命令回执直接使用 `CommandSourceStack` 的原生反馈方法。玩家消息直接使用 `ServerPlayer` 和 `Component`。自由文本广播按字面文本构造消息。回执、欢迎消息和广播正文分别计数，命令成功反馈不向其他管理员转发。
@@ -481,6 +485,19 @@ ltsxcore 通过 [Fabric 26.1 的 `CommandRegistrationCallback`](https://raw.gith
 - **隔离验收。** Assistant 从有效配置读取欢迎开关和文案，加入时只向本人发送消息。主配置损坏时停用欢迎并上报降级，广播仍按原权限策略执行。其他示例字段用于验证多类型往返，不改变广播行为。详见 [Config 专项验收](LTSXCORE-P1.md#config-专项验收)。
 - **分期交付。** P1 保留[字段元数据](LTSXCORE-P1.md#注解与字段元数据)，在专服完成校验，无需 Cloth Config。配置 GUI、客户端同步、热重载和管理写入留到后续。四条管理查询不返回配置结构或内容。
 - 各模块直接使用以模组 ID 命名的 SLF4J 日志记录器。跨模块失败由执行点记录操作、可确认的调用来源、提供模块、节点和结果。禁止输出凭据、完整玩家数据、私聊内容或广播正文。日志不得让普通玩家看到内部异常堆栈。
+
+### Storage 与 Database 的分工
+
+**原版存档和数据库是平级能力。** 同一项业务事实只指定一个权威来源。配置项归 Config，跨模块操作通过提供方的服务，持久化由提供方按下表选择。
+
+| 保存什么 | 归属与恢复方式 |
+|---|---|
+| 全服进度、单维度热力网络 | [Storage 6.1](LTSXCORE-P1.md#步骤-61-storage-与跨模块服务) 分别使用存档共享和维度独立的 `SavedData`，主世界也有自己的维度数据 |
+| 专精、区块污染、实体等级、机器状态 | 通过持久化数据附加或所属对象的原版序列化随对象存读。玩家跨维度保留个人数据，死亡继承按声明执行 |
+| 对外余额、海量玩家统计、方块变更历史和反作弊记录 | Database 管理业务表、索引和事务。保留期和业务键由模块决定，删除游戏维度不会隐式清表 |
+| 排行榜或存档备份 | 模块可显式将有来源和版本的快照写入 Database。两条保存路径各自报告结果，副本不可自动覆盖原版数据 |
+
+**维度与生成。** 预设组合维度，维度分别选用生成器。WorldGen 提供可选 LTSX 预设、矿物、结构、群系、自然特征和地形扩展，允许模块注册完整生成器。原版预设继续可用。Dimension 管理已定义和已加载的实例，卸载重载保留身份，重置或同名重建更换身份并隔离旧任务。维度组、独立背包、传送门、独立规则、克隆及副本系统另行规划。
 
 ### Database API 与共享 SQLite
 
@@ -563,20 +580,20 @@ Lifecycle 维护 `STARTING → READY → RUNNING → STOPPING → STOPPED`，启
 
 ## 公共基础设施的管理
 
-P1 交付 Database API 和 Networking，后续再接入 Scheduler 和 Storage。各自使用本服身份、资源归属和 Management 查询。尚未启用的能力显示“未启用”，不产生虚假的零值。
+P1 已接入 Database API 和 Networking。步骤 6.1 计划接入独立的 Storage。Scheduler 以后按需接入。各自按模块记录操作和指标。尚未启用的能力显示“未启用”，不产生虚假的零值。
 
 | 系统 | 所有者与核心职责 | 统一查询指标 | 后续可登记的操作 |
 |---|---|---|---|
 | Scheduler | 提交模块拥有任务。核心负责执行池、队列上限、取消及主线程写回预算 | 分模块与执行池的等待数、运行数、待提交数、排队与执行耗时、拒绝和过期数 | 取消指定任务、调整模块预算 |
 | Database API | P1 由核心按模块和表管理共享 SQLite、授权、事务和串行执行 | 按请求模块统计队列、错误、超时和结果未知次数 | 四条命令只读内存统计，不执行 SQL |
-| Storage | 后续通过 Database API 保存业务数据。模块定义数据含义和幂等规则，Storage 处理合并、逻辑顺序和失败恢复 | 业务保存次数、延迟、积压和对账状态 | 请求保存、查看积压、对账。结果未知时先核对再决定是否重试 |
+| Storage | 封装原版存档和数据附加，按所属模块和目标对象校验、迁移并标脏 | 分作用域统计更新、读取和序列化故障，区分更新与实际保存 | 查看存档诊断，不公开对象内容 |
 | Networking | 模块拥有消息语义，核心记录通道所属模块、阶段和方向，管理公共编解码、限流与分发 | 分模块与方向的消息数、字节数、解码失败、限流与拒绝数 | 查看通道、调整特定通道限额。保留必要的连接与管理回执能力 |
 
-**执行与控制。** P1 仅在有表请求时启动 SQLite 专用执行线程。后续 Storage 在 Database API 上安排业务写入和合并，Scheduler 可接管有界 I/O 执行和完成通知，保留同一连接的串行顺序。取消前核对任务阶段，已提交或可能已提交的写入由 Storage 对账。
+**执行与控制。** 仅在有表请求时启动 SQLite 专用执行线程。通用 Scheduler 若接管数据库执行，仍须保留单连接的串行顺序。数据库提交结果未知时由调用模块对账。Storage 随游戏对象保存，不经 SQL 队列。
 
-**跨系统归属示例。** Logica 使用 Storage 保存专精，由 Storage 调用 Database API，接入 Scheduler 后通过其 I/O 队列执行。任务和写入都归 Logica。Scheduler 统计排队与执行耗时，Storage 统计一次逻辑写入及其结果。保存成功后的客户端同步由 Networking 单独统计。三个系统分别记录不同步骤，同一笔保存只计一次业务成功。模块直接使用 Fabric 网络接口时，必须显式接入统计才会出现在通道明细中。
+**跨系统归属示例。** Logica 通过 Storage 更新玩家专精，可另行通过 Database 写排行榜副本，通过 Networking 同步客户端。三者各记本环节，专精升级只计一次。使用原生 Fabric 网络接口时，模块需显式接入统计。
 
-**正常关闭顺序。** 先拒绝新的业务和管理写入，暂停业务消息接收及普通任务提交。模块在 `onStopping` 声明最后一次保存需求。Storage 仅在限定时间内处理已经接受的写入和受控的收尾保存，保留所需的 I/O 能力。超时或结果未知的操作留下可恢复记录。完成后关闭相关执行资源和传输，撤销本服的指标句柄、服务和管理目录。所有晚到结果由开服标识隔离。
+**正常关闭顺序。** 先拒绝新的业务和维度操作，停收业务消息。模块在 `onStopping` 完成依赖在线对象的收尾，原版保存玩家、区块和维度。Database 独立限时处理已受理请求及最终事务。释放资源和服务，按开服、维度实例与加载周期隔离晚到结果。保存失败时不得继续删除或重置维度。
 
 ## 模块开发规范
 
@@ -590,19 +607,20 @@ P1 交付 Database API 和 Networking，后续再接入 Scheduler 和 Storage。
 
 ## 实施路线与验收
 
-P1 的[步骤 5.1 Core API 统一与整理](LTSXCORE-P1.md#步骤-51-验证记录)已通过分步验收。公共侧按模块声明、逐服运行，客户端按模块注册、逐连接运行。[步骤 6 隔离集成](LTSXCORE-P1.md#步骤-6-验证记录)已通过双玩家广播、事件、欢迎配置、共享库与管理视图联验。下一步是[步骤 7 故障与重开](LTSXCORE-P1.md#开发顺序)。九组 API 和 86 项验收的范围不变。
+P1 的[步骤 5.1 Core API 统一与整理](LTSXCORE-P1.md#步骤-51-验证记录)已通过分步验收。公共侧按模块声明、逐服运行，客户端按模块注册、逐连接运行。[步骤 6 隔离集成](LTSXCORE-P1.md#步骤-6-验证记录)已通过双玩家广播、事件、欢迎配置、共享库与管理视图联验。下一步是[步骤 6.1 原版存档与跨模块服务](LTSXCORE-P1.md#步骤-61-storage-与跨模块服务)。按[开发顺序](LTSXCORE-P1.md#开发顺序)完成 6.1–6.4 后再做故障与重开、发行回归。
 
 | 批次 | 交付 | 通过条件 |
 |---|---|---|
 | 第一阶段 P0 | 26.1 工程、分端装配、模块与生命周期、Service Registry、Permission、命令接入 | 在隔离工程验证服务绑定、授权、会话、广播和 Fabric Event。移除测试代码后，正式工程仍能零业务模块构建、开服、联机与停服 |
-| 第一阶段 P1 | Config、Database API、Management、客户端聊天与服务端投递、Networking、欢迎消息和四条管理命令 | 两模块同库建表，授权后联查，手写 SQL 与类型化写入可一起回滚。四条命令使用同一快照，发布故障不影响业务。通过全部 86 项验收，正式清单不含测试模组 |
+| 第一阶段 P1 | Config、Database、Management、Chat、Networking、四条管理查询及步骤 6.1–6.4 的 Storage、Accessory、WorldGen 和 Dimension | 复验数据库、广播与只读快照，联验原版存档、饰品、生成器与维度隔离。通过全部 116 项验收，正式清单不含测试模组 |
 | 第二阶段 | Logica、物品组件、背包与原生接入 | 授权后可领取符文，满包、掉落与断线不重复发放 |
-| 第三阶段 | 专精、统计和基于 Database API 的 Storage，按需接入 Scheduler | 重启后数据正确，服务查询和事件通知可用，业务保存和对账状态能按模块查询 |
+| 第三阶段 | Logica 使用 Storage 保存专精，按需用 Database 维护统计和排行榜 | 重开后专精随玩家恢复，服务和事件可用。统计副本失败可诊断，不能覆盖原版存档 |
 | 第四阶段 | 界面、资源与原版钩子 | 验证消息归属与网络指标，覆盖换物、重放、断线和满包解绑，接入只读开发人员 GUI |
 | 第五阶段 | LogicB 原生机械、Logica 热力及按需接入的共用联动 | 按[机械动力验收表](#机械动力与-create-fly)验证原生入网与共享数据、事件，另测热力查询和写入边界 |
+| 独立后续项目 | LTSX 正式世界生成算法 | 在 P1 框架上单独设计并验收大陆板块、气候、山脉、河流、地质层和矿床 |
 | 按需建设 | Scheduler、监控导出与 Grafana、Management Actions | 各自按场景启用。导出依赖只读快照，操作功能依赖身份核验、权限与审计。按[接入方案](#grafana-与游戏内开发人员-gui)分批验收 |
 
-第一阶段包含 SQLite 专用执行队列。通用 Scheduler、业务存档 Storage、HTTP 服务、Prometheus、Grafana、游戏内 GUI 和管理写操作留到后续。通用 I/O 或热力计算调度按[多线程工作流程与 Scheduler](#多线程工作流程与-scheduler)单独立项和验收。
+第一阶段包含 SQLite 专用执行队列。通用 Scheduler、HTTP 服务、Prometheus、Grafana、游戏内 GUI 和通用管理写操作留到后续。通用 I/O 或热力计算调度按[多线程工作流程与 Scheduler](#多线程工作流程与-scheduler)单独立项和验收。
 
 机械动力可提前用负载测试方块验证，第一阶段无需安装 Create-Fly。只接入原生动力网络的 LogicB 可以直接依赖 Create-Fly。引用 LTSX Create 的服务或事件类型时，必须同时声明并装配 LTSX Create。
 
@@ -610,7 +628,7 @@ P1 的[步骤 5.1 Core API 统一与整理](LTSXCORE-P1.md#步骤-51-验证记�
 
 ### 环境与观测方法
 
-**分批验收。** P0 已在接入 Config、Database API 与 Management 前完成[发行回归](LTSXCORE-P0-ACCEPTANCE.md)，通过 M1–M7、M9–M10、S1–S5、E1–E5、A1–A8、C1、C3 和 G1–G3。P1 在完整构建上回归 P0 的业务行为，增加 M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18 和 N1–N8，共 32 项回归、54 项新增，合计 86 项。无需为 P0 保留单独的发行模式。P0 的实例身份、清理次数和回调顺序由测试模组直接记录，不能依赖管理命令。
+**分批验收。** P0 已在接入 Config、Database API 与 Management 前完成[发行回归](LTSXCORE-P0-ACCEPTANCE.md)，通过 M1–M7、M9–M10、S1–S5、E1–E5、A1–A8、C1、C3 和 G1–G3。P1 在完整构建上回归 P0 的业务行为，增加 M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18 和 N1–N8，共 54 项。另按 [P1 新增用例](LTSXCORE-P1.md#p1-新增用例) 验收 ST1–ST8、TR1–TR6、WG1–WG8、DIM1–DIM8 共 30 项。第一阶段合计 [116 项](LTSXCORE-P1.md#证据与结论)，含 32 项回归、84 项新增。无需为 P0 保留单独的发行模式。P0 的实例身份、清理次数和回调顺序由测试模组直接记录，不能依赖管理命令。
 
 准备运行 Minecraft `26.1`、Java 25 和真实 LP 的受控专用服务器，以及对应客户端，记录发行清单、版本、文件摘要和配置。P0 正式组合仅包含 `ltsxcore.jar` 与各端规定的第三方组件。涉及 Assistant 和 Probe 的用例在独立工程中按需生成临时模组，分别代表服务提供方和调用方。测试从打包后的目录启动，避免开发环境的类路径掩盖漏包。故障组合使用独立清单。P0 移交前检查工程、模板、依赖、入口及制品，清除测试源码、诊断命令、测试模组和故障开关。保留验收记录。
 
@@ -629,7 +647,7 @@ P1 的[步骤 5.1 Core API 统一与整理](LTSXCORE-P1.md#步骤-51-验证记�
 | M5 | 用两个小型测试模组模拟 LogicD 继承 LogicC 的方块并调用其方法，不注册该方法为服务 | 两者同时安装时派生方块能注册和运行，方法返回正确结果，不依赖 Service 或 Fabric Event |
 | M6 | 让 Probe 只引用 Assistant 的公开 API。分别测试移除 Gradle 直接依赖、遗漏 `depends`、从发行目录移除 `assistant.jar` | 分别由编译或依赖检查、发行检查、部署或加载检查定位缺失的前置。缺少 Assistant 时不会进入服务绑定 |
 | M7 | 从另一个模块的 `client/api/` 取得渲染类型，再分别将该类型误放入公共 API 返回值、泛型参数与公共入口 | 正确分端时客户端正常渲染，专服正常启动。错误引用在构建检查中被拒绝，即使专服没有执行相关方法 |
-| M8 | 检查核心公开接口和各模组 JAR。在两个故障包中分别移除 `BroadcastService`、将 `BroadcastSent` 复制进 Probe | 核心提供九组 API，含 Service Registry、Database API、Management 和 Networking，无事件总线、Scheduler 或面板运行依赖。基础 API 只在 `ltsxcore.jar`，广播接口、回调和数据类型只在 `assistant.jar`，正式组合无 Probe 或额外 API 制品。遗漏或重复打包均阻止发布并报告类型与相关 JAR |
+| M8 | 检查核心公开接口和各模组 JAR。在两个故障包中分别移除 `BroadcastService`、将 `BroadcastSent` 复制进 Probe | 核心提供 13 组 API，含新增的 Storage、Accessory、WorldGen 和 Dimension，无事件总线、Scheduler 或面板运行依赖。基础 API 只在 `ltsxcore.jar`，广播接口、回调和数据类型只在 `assistant.jar`，正式组合无 Probe 或额外 API 制品。遗漏或重复打包均阻止发布并报告类型与相关 JAR |
 | M9 | 让测试模块 LogicD 继承 LogicC 的方块并触发 LogicC 定义的静态 Fabric Event。再让 LogicC 引用 LogicD 的事件类型 | 单向依赖时 LogicC 收到一次通知。引入反向引用后，构建报告 `LogicD → LogicC → LogicD` 依赖环，仅引用 API 也不能通过 |
 | M10 | 测试 API 先在方法体中使用上游类型，再将其加入公开签名。分别测试调用方缺少和补齐上游直接依赖 | 前者调用方只需声明 API 所属模组。后者缺少声明时，编译或发行检查定位签名及所需前置。补齐后可直接传入上游对象 |
 
@@ -841,7 +859,7 @@ K1、K2、K6、K7 验证直接接入。其余用例在相应的共用联动或�
 - 游戏状态由所属逻辑服务器线程修改，渲染和音频操作由客户端负责。后台任务只接收不可变输入，写回之前复核服务器、会话、区块代次和状态版本。
 - 修改原生物品时，接口说明是原地消耗、转移所有权还是仅作读取。需要保留提交前状态时保存独立副本，跨线程只传不可变数据。
 - 后台任务的容量、取消与停服处理见[多线程工作流程与 Scheduler](#多线程工作流程与-scheduler)。首阶段在服务器线程完成短操作，SQLite 读写由核心专用线程执行。
-- P1 的 Database API 按模块隔离逻辑表，模块定义表结构、初始数据与升级规则。后续 Storage 在其上协调玩家、维度和全局数据的批量保存与失败恢复。写入保留业务操作 ID，结果未知时先对账。Management 只汇总统计和脱敏错误，不读取业务记录正文。
+- 原版对象状态按[数据归属](#storage-与-database-的分工)保存。数据库表由模块定义结构、初始数据与升级规则。可重试的业务写入保留操作 ID，结果未知时先对账。Management 只汇总统计和脱敏错误，不读取业务记录正文。
 - 新世界保存后须能由同一发行构建重新读取。加载失败时保留原始文件并报告原因，禁止用空状态静默覆盖。配置或数据包重载应先校验完整候选快照，再统一替换。
 
 ### 发放和绑定符文
@@ -870,7 +888,7 @@ Logica 在 `heat/` 中批量采集活动区段、邻接边界和方块状态，�
 
 **跨模块写入要明确失败归属。** 购买涉及扣款和发货时，由商店保存操作 ID 和进度，向经济服务请求预留，在确认发货后结算。确认未发货时释放预留，结果未知时先按操作 ID 对账再重试。对不可重复的发货记录最终凭据。普通事件通知不能替代交易确认，ltsxcore 不承诺任意两个服务天然具有原子性。
 
-Logica 成功保存专精升级后触发自己的 Fabric Event，传递只读 `MasteryLevelUpEvent`。数据包含事件 ID、玩家标识、专精 ID、旧等级、新等级和状态版本。若需要公告，Logica 的监听器将已确认的升级数据传给 Assistant 提供的受限模板接口。模板参数只传必要的玩家标识、专精标识和等级。Assistant 无需引用 Logica 的事件类，依赖方向保持 `Logica → Assistant`。奖励接收方按事件 ID 去重，需要可靠补发的业务自行持久化待处理记录。
+Logica 在服务器线程确认专精状态变更后触发自己的 Fabric Event，传递只读 `MasteryLevelUpEvent`。该通知表示升级已生效，写盘由原版保存流程负责。数据包含事件 ID、玩家标识、专精 ID、旧等级、新等级和状态版本。若需要公告，Logica 的监听器将已确认的升级数据传给 Assistant 提供的受限模板接口。模板参数只传必要的玩家标识、专精标识和等级。Assistant 无需引用 Logica 的事件类，依赖方向保持 `Logica → Assistant`。奖励接收方按事件 ID 去重，需要可靠补发的业务自行持久化待处理记录。
 
 ## 多线程工作流程与 Scheduler
 
@@ -919,7 +937,7 @@ flowchart TD
 - **容量与公平性。** 计算池、I/O 池和完成队列都设置上限。限制各模块在途任务和快照大小，按模块轮流处理完成结果。为采样和写回分别设置每 tick 的数量与耗时预算。工作批次必须足够小，避免一项工作耗尽整轮预算。
 - **过载。** 队列满时立即返回繁忙。可替换的热力采样按区域合并，尚未接受的重要写入由业务方持久记录或明确返回失败。禁止用 `CallerRunsPolicy` 把重任务退回服务器线程，参见 [Java 25 线程池拒绝策略](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html)。
 - **权限与外部写入。** `ActionContext` 在原调用结束后失效。延迟的受保护操作必须定义可信的继续执行条件，重新检查会话、权限和业务状态。未定义条件时保持同步或拒绝。取消与超时无法撤销已发生的数据库写入，结果未知时按操作 ID 对账，禁止盲目重试。
-- **暂停和停服。** 暂停期间不能依赖 tick 消费结果。停服时按[公共基础设施的关闭顺序](#公共基础设施的管理)拒绝普通任务、取消未提交计算并隔离过期结果。为 Storage 保留有限的收尾写入能力，处理完成或超时后关闭执行池。关闭不依赖下一 tick，未确认的外部写入按业务记录恢复。
+- **暂停和停服。** 暂停期间不能依赖 tick 消费结果。停服时按[公共基础设施的关闭顺序](#公共基础设施的管理)拒绝普通任务、取消未提交计算并隔离过期结果。原版存档随对象收尾，数据库最终事务限时处理，随后关闭执行池。关闭不依赖下一 tick，未确认的外部写入按业务记录恢复。
 
 ### Logica 热力计算示例
 
