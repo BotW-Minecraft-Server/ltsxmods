@@ -45,6 +45,20 @@ public final class TrinketsBridge implements TrinketCallback {
         if (s != null && ref.get().isEmpty()) s.observe(wearer, ref, Cause.BREAK);
     }
 
+    public static void menuChanged(LivingEntity wearer, TrinketSlotAccess ref, ItemStack outgoing) {
+        var s = session(wearer);
+        if (s != null) s.observe(wearer, ref, Cause.NATIVE, outgoing);
+    }
+
+    public static void rebindCopy(TrinketSlotAccess ref, ItemStack stack) {
+        if (ref == null || !registered(stack.getItem()) || ref.get() != stack) return;
+        var wearer = ref.inventory().getAttachment().getEntity();
+        var s = session(wearer);
+        if (s == null) return;
+        var slot = slot(ref);
+        if (slot != null) s.rebindCopy(wearer, slot, stack);
+    }
+
     // Updated 4.0.1 clears the functional index even when processing a cosmetic drop.
     // Handle only our cosmetic positions before the native drop iteration.
     public static void dropCosmetics(LivingEntity wearer, ServerLevel level) {

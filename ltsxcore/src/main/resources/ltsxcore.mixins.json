@@ -8,6 +8,7 @@
     "AccessoryBreakMixin",
     "AccessorySyncMixin",
     "AccessoryLayoutMixin",
+    "AccessoryInventoryMixin",
     "AccessoryMenuMixin",
     "SavedDataStorageAccessor",
     "PlayerCommandMixin",

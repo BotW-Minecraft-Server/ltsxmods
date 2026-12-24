@@ -4,7 +4,11 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
 import org.slf4j.LoggerFactory;
 
-/** 进程级 Fabric 通知。只在初始化时订阅，回调在服务器线程执行，恢复装备不重发穿戴通知。 */
+/**
+ * 进程级 Fabric 通知。只在初始化时订阅，回调在服务器线程执行。
+ * 原生菜单和 Core 确认换件后先发旧件的 {@link #UNEQUIPPED}，再发新件的 {@link #EQUIPPED}。
+ * 同款、同值的两件也遵循此顺序。原地修改组件、恢复存档和容器重建不重发穿脱通知。
+ */
 public final class AccessoryEvents {
     private AccessoryEvents() {}
 

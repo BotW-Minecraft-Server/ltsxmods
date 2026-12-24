@@ -505,6 +505,7 @@ public final class RingModule implements LtsxModule {
 - **布局只声明一次。** 标准引用 `RING`、`NECKLACE`、`BRACELET`、`BELT` 和 `BACK` 不自动分配容量。另一个模块只需为自己的物品调用 `.slot(AccessorySlots.RING)`。自定义组用 `registerGroup`，自定义槽位用 `.group(groupId)`。引用其他业务模块的自定义键时，在 Gradle 和 `fabric.mod.json` 同时声明直接依赖。修改布局要重启，先安排已有物品的去向。
 - **权限与真实来源。** 在已授权的同步命令或网络处理器中原样传递 `ActionContext`。`source` 接收服务器主背包索引 0–35。给宠物换装时，操作者仍提供背包，佩戴者须为同维度、8 格内且归该玩家控制的 `OwnableEntity`。`.permission(node)` 复核已声明的玩家节点。`canEquip` 和 `canUnequip` 只作预检。`replace`、`unequip` 和 `damage` 使用 `find` 返回的当前快照。失败时重新查询，不按旧快照补发。
 - **行为与事件。** 用 `.behavior(runtime -> …)` 创建本服实例。`canApplyEffects` 和穿脱条件应为纯判断，`.tickInterval(20)` 只向生效位置派发持续行为。监听 `AccessoryEvents` 的 `EQUIPPED`、`UNEQUIPPED`、`BROKEN` 和 `ACTIVATION_CHANGED` 时按实际服务器区分本服状态。存档恢复不触发穿戴奖励。属性按实际位置叠加。
+- **同款换件。** 原生菜单或 `replace` 确认用 B 换下 A 时，即使两件的物品 ID 和组件完全相同，也依次执行 `onUnequip(A)`、`UNEQUIPPED(A)`、`onEquip(B)`、`EQUIPPED(B)`，各一次。功能位和外观位独立处理。原地改耐久、改名或重建容器不触发穿脱。只切换生效状态时发 `ACTIVATION_CHANGED`。需要按件处理的逻辑从回调的 `context.stack()` 读取该件数据，详见[换件回归](../docs/LTSXCORE-P1.md#同款饰品换件回归)。
 - **容量与存档。** 业务授权后用 `addSlotModifier(player, AccessorySlots.RING, Identifier.parse("logica:rebirth"), 1)` 设置来源，用 `removeSlotModifier` 撤销。基础数量与增量合计上限为 256。重复设置同一来源只更新该项。Trinkets 先恢复容量再读物品。永久解锁进度由模块用 Storage 保存，重登、重生后按进度核对来源。满背包、禁止卸下或非玩家无接收位置时拒绝缩容。
 - **界面与外观。** 默认沿用 Trinkets 背包界面。`cosmetic(true)` 还要求服务器 `config/trinkets.json` 的 `gameplay.cosmetic_slots` 为 `true`。允许隐藏模型时同时开启 `gameplay.equipment_hiding`。这两项默认关闭，Core 尊重现有配置。已在用的外观位置须先腾空再关闭。外观只覆盖显示，不参与属性计算。
 

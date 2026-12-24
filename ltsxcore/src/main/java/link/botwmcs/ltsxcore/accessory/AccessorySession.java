@@ -32,6 +32,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.LoggerFactory;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -45,7 +46,13 @@ import static link.botwmcs.ltsxcore.api.accessory.AccessoryResult.*;
 
 public final class AccessorySession {
     private record Binding(AccessoryBehavior behavior, ModulePermissions permissions, AccessoryMetrics metrics) {}
-    private record Observed(ItemStack stack, boolean active) {}
+
+    // The snapshot survives in-place edits. Identity lets us tell those edits from a different piece.
+    private record Observed(WeakReference<ItemStack> original, ItemStack stack, boolean active) {
+        Observed(ItemStack live, boolean active) {
+            this(new WeakReference<>(live), live.copy(), active);
+        }
+    }
 
     final AccessoryCatalog catalog;
     private MinecraftServer server;
@@ -238,29 +245,47 @@ public final class AccessorySession {
         });
     }
 
+    // A value-preserving copy is invisible to Trinkets' delta detection. In particular, cosmetic
+    // slots do not tick, so the next observation might already include a durability change.
+    void rebindCopy(LivingEntity entity, AccessorySlot slot, ItemStack live) {
+        var state = observed.get(entity);
+        var old = state == null ? null : state.get(slot);
+        if (old != null && !old.original.refersTo(live) && ItemStack.matches(old.stack, live)) {
+            state.put(slot, new Observed(new WeakReference<>(live), old.stack, old.active));
+        }
+    }
+
     void observe(LivingEntity entity, TrinketSlotAccess ref, Cause reason) {
+        observe(entity, ref, reason, ItemStack.EMPTY);
+    }
+
+    void observe(LivingEntity entity, TrinketSlotAccess ref, Cause reason, ItemStack outgoing) {
         if (!running || entity.isRemoved() || busy && (reason == Cause.NATIVE || reason == Cause.TICK)) return;
         var slot = TrinketsBridge.slot(ref);
         if (slot == null) return;
         boolean previous = busy;
         busy = true;
         try {
-            reconcile(entity, ref, slot, reason, false);
+            reconcile(entity, ref, slot, reason, outgoing);
         } finally {
             busy = previous;
         }
     }
 
-    void committed(LivingEntity entity, TrinketSlotAccess ref, boolean replace) {
-        reconcile(entity, ref, TrinketsBridge.slot(ref), cause, replace);
+    void committed(LivingEntity entity, TrinketSlotAccess ref, ItemStack outgoing) {
+        reconcile(entity, ref, TrinketsBridge.slot(ref), cause, outgoing);
     }
 
-    private void reconcile(LivingEntity entity, TrinketSlotAccess ref, AccessorySlot slot, Cause reason, boolean replace) {
+    private void reconcile(LivingEntity entity, TrinketSlotAccess ref, AccessorySlot slot, Cause reason, ItemStack outgoing) {
         var state = observed.get(entity);
         var old = state == null ? null : state.get(slot);
         var stack = ref.get();
         var d = catalog.item(stack.getItem());
-        if (old != null && (replace || d == null || !old.stack.is(d.item()))) {
+        boolean differentStack = old != null && !old.original.refersTo(stack);
+        boolean differentValue = old != null && !ItemStack.matches(old.stack, stack);
+        // A tick can see the swap before Trinkets reports it. Reload and rollback can copy an
+        // unchanged stack, so only an explicit swap or a change of both identity and value counts.
+        if (old != null && (!outgoing.isEmpty() || d == null || (differentStack && differentValue))) {
             state.remove(slot);
             if (state.isEmpty()) observed.remove(entity);
             var removed = catalog.item(old.stack.getItem());
@@ -269,7 +294,8 @@ public final class AccessorySession {
             TrinketsBridge.active(entity, ref, true);
             binding.metrics.change(-1, old.active ? -1 : 0);
             if (reason != Cause.RESTORE) {
-                var ctx = new AccessoryContext(entity, slot, old.stack, old.active,
+                var last = outgoing.is(removed.item()) ? outgoing : old.stack;
+                var ctx = new AccessoryContext(entity, slot, last, old.active,
                         entity.isDeadOrDying() ? Cause.DEATH : reason, actor);
                 binding.metrics.unequip();
                 notify(removed, () -> binding.behavior.onUnequip(ctx));
@@ -296,8 +322,8 @@ public final class AccessorySession {
         TrinketsBridge.active(entity, ref, enabled);
         enabled &= ref.canApplyEffects();
         boolean changed = old == null || old.active != enabled;
-        if (changed || !ItemStack.matches(old.stack, stack)) {
-            observed.computeIfAbsent(entity, ignored -> new HashMap<>()).put(slot, new Observed(stack.copy(), enabled));
+        if (changed || differentStack || differentValue) {
+            observed.computeIfAbsent(entity, ignored -> new HashMap<>()).put(slot, new Observed(stack, enabled));
         }
         if (changed) {
             if (enabled || old != null) modifiers(entity, slot, d, enabled);

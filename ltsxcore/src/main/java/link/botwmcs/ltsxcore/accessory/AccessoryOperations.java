@@ -165,7 +165,7 @@ final class AccessoryOperations extends AccessoryReader implements ModuleAccesso
             }
             return BACKEND_FAILED;
         }
-        session.committed(wearer, ref, !old.isEmpty() && !next.isEmpty());
+        session.committed(wearer, ref, old);
         sync(actor);
         return SUCCESS;
     }
