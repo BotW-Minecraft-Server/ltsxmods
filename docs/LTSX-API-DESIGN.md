@@ -12,6 +12,7 @@
 | 调用另一个模块的业务方法 | 由业务提供方定义接口和规则。已有实例直接调用，需要共享本服对象时通过 `ServiceRegistry` 登记和绑定 |
 | 观察已提交的业务结果 | 提供方定义 Fabric Event 和回调。提交成功后同步通知，逐个隔离监听异常，失败不重发已提交的操作 |
 | 保存游戏对象状态 | 按[Storage 接入指南](../modules/README.md#原版对象存档)明确原版存档归属、数据版本、标脏方式和对象失效时机。访问能力不依赖开库 |
+| 声明和操作饰品 | 通过[饰品接口](../modules/README.md#饰品接入)登记布局、物品与客户端挂点。实际容器交给 Trinkets。公共签名不暴露后端类型，模块只取得只读快照和受校验的操作入口 |
 | 提供关系查询、事务或历史记录 | 用 [Database API](LTSXCORE-P1.md#database-api-与共享-sqlite) 声明表、授权与迁移。模块显式选择需要备份的快照 |
 | 展示健康状态或指标 | 模块通过 `runtime.management()` 上报。私有管理器也可上报。授权查询走 `runtime.snapshot(action, scope)`，只返回只读数据 |
 | 复用值类型、格式解析或动画 | 放在所属模组对应端的公开包。纯函数可直接调用，有状态的对象由使用方按生命周期持有 |
@@ -26,9 +27,9 @@
 
 | 阶段 | 取得入口 | 有效范围与约束 |
 |---|---|---|
-| 公共声明 | `LtsxModule.register(ModuleRegistration)` | 每进程一次。声明权限节点、网络协议、存档定义、生命周期工厂和命令。回调结束后关闭声明入口，构树时不捕获服务器对象 |
+| 公共声明 | `LtsxModule.register(ModuleRegistration)` | 每进程一次。声明权限节点、网络协议、存档定义、饰品、生命周期工厂和命令。回调结束后关闭声明入口，构树时不捕获服务器对象 |
 | 开服与绑定 | `ModuleLifecycle.onStart(server, runtime)`、`onReady()` | 每服、每模块创建一个 `ModuleRuntime`。先用 `runtime.storage().bind(key)` 绑定本服存档，创建资源并登记服务、表、指标和接收器，再绑定必需实例与订阅事件 |
-| 服务器运行 | `runtime.chat()`、`runtime.networking()` 等 | 全部模块就绪后开放业务。在所属服务器线程检查本服、玩家和运行状态。管理快照不可用时，已绑定服务仍可执行 |
+| 服务器运行 | `runtime.chat()`、`runtime.networking()`、`runtime.accessories()` 等 | 全部模块就绪后开放业务。在所属服务器线程检查本服、玩家和运行状态。管理快照不可用时，已绑定服务仍可执行 |
 | 停服或启动回滚 | `onStopping()`、`onStop()` | 正常停服先关闭业务，再逆序收尾和释放。启动失败跳过收尾，已进入启动的模块仍需清理已创建的资源，每项只关闭一次 |
 | 客户端初始化 | Fabric `onInitializeClient()` 内调用 [`LtsxClient.register(moduleId, callback)`](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/module/LtsxClient.java) | `ClientRegistration` 只在本次回调中可写。登记进程级渲染器、补全、监听与接收器，回调不持有单次连接的对象 |
 | 客户端运行 | `LtsxClient.current()` 返回 `Optional<ClientRuntime>` | 在客户端线程取得当前 Play 会话。无有效会话时为空。每次重连或重新配置后创建新实例，旧实例的 `isCurrent()` 为假，旧引用不得操作新连接 |

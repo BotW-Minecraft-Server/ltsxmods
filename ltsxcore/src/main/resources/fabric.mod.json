@@ -16,7 +16,8 @@
     "fabricloader": "=${loader_version}",
     "minecraft": "=${minecraft_version}",
     "java": ">=25",
-    "fabric-api": "=${fabric_api_version}"
+    "fabric-api": "=${fabric_api_version}",
+    "trinkets_updated": "=${trinkets_version}"
   },
   "custom": {
     "ltsxcore:luckperms": "${luckperms_version}"

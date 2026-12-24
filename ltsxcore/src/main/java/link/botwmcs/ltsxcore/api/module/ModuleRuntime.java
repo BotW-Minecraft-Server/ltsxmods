@@ -1,5 +1,6 @@
 package link.botwmcs.ltsxcore.api.module;
 
+import link.botwmcs.ltsxcore.api.accessory.ModuleAccessories;
 import link.botwmcs.ltsxcore.api.chat.ModuleChat;
 import link.botwmcs.ltsxcore.api.command.ActionContext;
 import link.botwmcs.ltsxcore.api.config.ModuleConfig;
@@ -16,6 +17,9 @@ import java.util.UUID;
 
 /** 核心为每个模块和每次开服签发的上下文，停止后不会重新生效。 */
 public interface ModuleRuntime {
+    /** 仅本服运行期可访问装备。 */
+    ModuleAccessories accessories();
+
     /** 本服网络入口，onStart 绑定接收器，运行中收发。 */
     ModuleNetworking networking();
 

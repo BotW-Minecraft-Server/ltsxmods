@@ -11,6 +11,8 @@ import link.botwmcs.ltsxcore.command.CommandTree;
 import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
 import link.botwmcs.ltsxcore.api.networking.NetworkRegistration;
 import link.botwmcs.ltsxcore.networking.NetworkRegistry;
+import link.botwmcs.ltsxcore.accessory.AccessoryCatalog;
+import link.botwmcs.ltsxcore.api.accessory.AccessoryRegistration;
 import link.botwmcs.ltsxcore.api.storage.StorageRegistration;
 import link.botwmcs.ltsxcore.storage.StorageRegistry;
 import net.fabricmc.loader.api.FabricLoader;
@@ -28,9 +30,11 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** 进程级声明。先核对全部入口及来源，再执行声明，只有整批成功才发布工厂。 */
-record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, NetworkRegistry network) {
+record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, NetworkRegistry network,
+                     AccessoryCatalog accessories) {
     private static final String KEY = "ltsx:module";
-    private static final Set<String> PLATFORM = Set.of("fabric-api", "luckperms", "fabric-permission-api-v1");
+    private static final Set<String> PLATFORM = Set.of("fabric-api", "luckperms", "fabric-permission-api-v1",
+            "trinkets_updated", "yumi_mc_core");
 
     record Entry(String id, String name, String version, String definition, Supplier<LtsxModule> load) {}
     record Definition(String id, String name, String version, Supplier<? extends ModuleLifecycle> factory,
@@ -108,7 +112,8 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         });
         var nodes = new HashMap<String, String>();
         nodes.put(SnapshotPublisher.INSPECT_NODE, "查看本服状态、模块、服务与指标");
-        var modules = sorted.values().stream().map(entry -> register(entry, nodes)).toList();
+        var accessories = new AccessoryCatalog();
+        var modules = sorted.values().stream().map(entry -> register(entry, nodes, accessories)).toList();
         // 等全部模块声明完成，允许命令引用稍后登记的其他模块节点。
         for (var module : modules) {
             for (var command : module.commands()) {
@@ -121,13 +126,14 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
             }
         }
         var catalog = new ModuleCatalog(modules, Map.copyOf(nodes), new NetworkRegistry(ChatPayloads.ALL,
-                modules.stream().flatMap(module -> module.messages().stream()).toList()));
+                modules.stream().flatMap(module -> module.messages().stream()).toList()), accessories);
         modules.forEach(module -> module.storage().install());
+        accessories.install(nodes.keySet());
         return catalog;
     }
 
-    private static Definition register(Entry entry, Map<String, String> nodes) {
-        var registration = new Registration(entry.id(), nodes);
+    private static Definition register(Entry entry, Map<String, String> nodes, AccessoryCatalog accessories) {
+        var registration = new Registration(entry.id(), nodes, accessories);
         try {
             entry.load().get().register(registration);
             // 即使模块捕获了自己声明时的异常，也不能发布部分有效的工厂或命令。
@@ -153,14 +159,21 @@ record ModuleCatalog(List<Definition> modules, Map<String, String> permissions, 
         private final Map<String, CommandTree.Route<?>> commands = new LinkedHashMap<>();
         private final Map<String, NetworkMessage<?>> messages = new LinkedHashMap<>();
         private final StorageRegistry storage;
+        private final AccessoryRegistration accessories;
         private boolean closed;
         private IllegalStateException failure;
         private Supplier<? extends ModuleLifecycle> factory;
 
-        Registration(String moduleId, Map<String, String> nodes) {
+        Registration(String moduleId, Map<String, String> nodes, AccessoryCatalog catalog) {
             this.moduleId = moduleId;
             this.nodes = nodes;
             storage = new StorageRegistry(moduleId, this::checkOpen, this::reject);
+            accessories = catalog.declarations(moduleId, this::checkOpen, this::reject);
+        }
+
+        @Override public AccessoryRegistration accessories() {
+            checkOpen();
+            return accessories;
         }
 
         @Override public StorageRegistration storage() {

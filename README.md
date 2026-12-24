@@ -31,7 +31,7 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 根工程直接加载每个模组的 JAR，无需手动放到 `run/*/mods/`。本机世界、配置和日志保存在 `run/`，不提交 Git，`./gradlew clean` 会保留它们。
 
-正式和测试组合分别位于 `distribution/build/release/` 与 `distribution/build/test/`。将对应端目录中的 `mods/` 和 `ltsx-release.json` 一起部署到已安装 Minecraft 26.1 和 Fabric Loader 0.19.5 的干净实例中。专服还要复制 `libraries/sqlite/`，在 `-jar` 前加入 `--enable-native-access=ALL-UNNAMED`。构建机与专服平台不同时，用 `-Psqlite_target=linux-x64` 等[目标参数](docs/LTSXCORE-P1.md#数据库平台与分端)选取专服运行库。两端必须来自同一组合。输出不包含游戏本体或启动器。Loom 开发运行使用独立的开发标识，不要向开发目录重复复制发行 JAR。
+正式和测试组合分别位于 `distribution/build/release/` 与 `distribution/build/test/`。将对应端目录中的 `mods/` 和 `ltsx-release.json` 一起部署到已安装 Minecraft 26.1 和 Fabric Loader 0.19.5 的干净实例中。两端均包含 Trinkets Updated 4.0.1+26.1，已内嵌 Yumi。专服还要复制 `libraries/sqlite/`，在 `-jar` 前加入 `--enable-native-access=ALL-UNNAMED`。构建机与专服平台不同时，用 `-Psqlite_target=linux-x64` 等[目标参数](docs/LTSXCORE-P1.md#数据库平台与分端)选取专服运行库。两端必须来自同一组合。输出不包含游戏本体或启动器。Loom 开发运行使用独立的开发标识，不要向开发目录重复复制发行 JAR。
 
 ## 创建业务模块
 
@@ -75,16 +75,15 @@ LTSX NEXT 是面向 LTSX 自有专用服务器和配套客户端的封闭式 Min
 
 ## 第一阶段规划
 
-`ltsxcore` 截至步骤 6.1 已提供 **10 组公共 API**。第一阶段计划扩展到 **13 组**。
+`ltsxcore` 截至步骤 6.2 已提供 **11 组公共 API**。第一阶段计划扩展到 **13 组**。
 
 - **P0** 提供模块与生命周期、Service Registry、Permission 和命令接入。验证从启动、绑定、授权到广播与停服的完整流程，全程无需管理快照。
 - **P1** 已通过[本服目录与生命周期](docs/LTSXCORE-P1.md#步骤-1-验证记录)、[Config API](docs/LTSXCORE-P1.md#步骤-2-验证记录)、[Database API](docs/LTSXCORE-P1.md#步骤-21-验证记录)、[Management 上报](docs/LTSXCORE-P1.md#步骤-3-验证记录)、[只读快照](docs/LTSXCORE-P1.md#步骤-4-验证记录)、[客户端聊天组件](docs/LTSXCORE-P1.md#步骤-41-验证记录)、[聊天输入](docs/LTSXCORE-P1.md#步骤-42-验证记录)、[服务端聊天投递与交互](docs/LTSXCORE-P1.md#步骤-43-验证记录)、[Networking](docs/LTSXCORE-P1.md#步骤-44-至-46-验证记录)和[四条核心管理查询](docs/LTSXCORE-P1.md#步骤-5-验证记录)的分步验收。模块可通过 `runtime.management()` 上报健康、累计次数和当前值，无需登记共享服务。`runtime.snapshot(action, scope)` 复核本次权限后返回指定视图。
 
-**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。[步骤 6.1 原版存档与跨模块服务](docs/LTSXCORE-P1.md#步骤-61-验证记录)已通过 ST1–ST8。六类存档由模块[声明和绑定](modules/README.md#原版对象存档)，无需启用数据库。下一步是 6.2，完成下表三项后进入[步骤 7 故障与重开](docs/LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
+**[P1 步骤 6 隔离集成](docs/LTSXCORE-P1.md#步骤-6-验证记录)已通过分步验收。** 双玩家实收、广播事件与指标一致，欢迎配置降级、共享库联查和暂停模拟均已验证。正式组合仍为零业务模块。[步骤 6.1 原版存档与跨模块服务](docs/LTSXCORE-P1.md#步骤-61-验证记录)已通过 ST1–ST8。六类存档由模块[声明和绑定](modules/README.md#原版对象存档)，无需启用数据库。[步骤 6.2 饰品](docs/LTSXCORE-P1.md#步骤-62-验证记录)已接入 Trinkets，模块可为玩家和其他生物[声明饰品、调整容量与登记渲染器](modules/README.md#饰品接入)。下一步是 6.3，完成下表两项后进入[步骤 7 故障与重开](docs/LTSXCORE-P1.md#步骤-7-故障与重开)和发行回归。
 
 | 待开发 | 交付范围 |
 |---|---|
-| [6.2 Accessory](docs/LTSXCORE-P1.md#步骤-62-accessory-封装-trinkets) | 按 [6.2.1–6.2.8](docs/LTSXCORE-P1.md#饰品实施顺序) 验证 Trinkets 双端依赖，支持玩家与其他生物的标准槽位、模块扩展、动态容量和装备行为 |
 | [6.3 WorldGen](docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) | 增加可选 LTSX 预设与生成框架，保留原版预设，允许模块为不同维度实现生成器。正式地形算法单独开发 |
 | [6.4 Dimension](docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) | 多世界创建、导入、动态装卸、传送、重置与删除，独立授权并保护存档 |
 

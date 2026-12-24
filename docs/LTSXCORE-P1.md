@@ -1,12 +1,12 @@
 # LTSX NEXT · ltsxcore 第一阶段 P1 开发方案与验收计划
 
-**[步骤 1 目录与生命周期](#步骤-1-验证记录)、[步骤 2 Config API](#步骤-2-验证记录)、[步骤 2.1 Database API](#步骤-21-验证记录)、[步骤 3 Management 上报](#步骤-3-验证记录)、[步骤 4 只读快照](#步骤-4-验证记录)、[步骤 4.1 客户端聊天](#步骤-41-验证记录)、[步骤 4.2 聊天输入](#步骤-42-验证记录)、[步骤 4.3 服务端聊天投递与交互](#步骤-43-验证记录)、[步骤 4.4 至 4.6 Networking](#步骤-44-至-46-验证记录)、[步骤 5 核心命令](#步骤-5-验证记录)、[步骤 5.1 Core API 统一与整理](#步骤-51-验证记录)、[步骤 6 隔离集成](#步骤-6-验证记录)和[步骤 6.1 原版存档与跨模块服务](#步骤-61-验证记录)已通过各自的分步验收。**
+**[步骤 1 目录与生命周期](#步骤-1-验证记录)、[步骤 2 Config API](#步骤-2-验证记录)、[步骤 2.1 Database API](#步骤-21-验证记录)、[步骤 3 Management 上报](#步骤-3-验证记录)、[步骤 4 只读快照](#步骤-4-验证记录)、[步骤 4.1 客户端聊天](#步骤-41-验证记录)、[步骤 4.2 聊天输入](#步骤-42-验证记录)、[步骤 4.3 服务端聊天投递与交互](#步骤-43-验证记录)、[步骤 4.4 至 4.6 Networking](#步骤-44-至-46-验证记录)、[步骤 5 核心命令](#步骤-5-验证记录)、[步骤 5.1 Core API 统一与整理](#步骤-51-验证记录)、[步骤 6 隔离集成](#步骤-6-验证记录)、[步骤 6.1 原版存档与跨模块服务](#步骤-61-验证记录)和[步骤 6.2 饰品](#步骤-62-验证记录)已通过各自的分步验收。**
 
-**下一步是[步骤 6.2 Accessory 封装 Trinkets](#步骤-62-accessory-封装-trinkets)。** 从 `next` 分支的 P0 提交 `30e53ac` 开始，目标仍为 Minecraft Java 版 **26.1 · Fabric · Java 25**。
+**下一步是[步骤 6.3 WorldGen 生成框架](#步骤-63-worldgen-生成框架)。** 从 `next` 分支的 P0 提交 `30e53ac` 开始，目标仍为 Minecraft Java 版 **26.1 · Fabric · Java 25**。
 
-P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建上回归这 32 项，再验收 **M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18、N1–N8 共 54 项**。步骤 6.1–6.4 再增 30 项，其中 ST1–ST8 已通过分步验收。步骤 8 在最终候选复验 **116 项**。历史记录中的数量和后续安排反映当时的范围，当前以[开发顺序](#开发顺序)和[验收汇总](#证据与结论)为准。
+P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建上回归这 32 项，再验收 **M8、C2、F1–F3、D1–D11、DB1–DB12、CH1–CH18、N1–N8 共 54 项**。步骤 6.1–6.4 再增 30 项，其中 ST1–ST8 和 TR1–TR6 已通过分步验收。步骤 8 在最终候选复验 **116 项**。历史记录中的数量和后续安排反映当时的范围，当前以[开发顺序](#开发顺序)和[验收汇总](#证据与结论)为准。
 
-**截至步骤 6.1，核心已有十组 API。** P1 已在 P0 基础上新增 Config、Database、Management、Chat、Networking 和 Storage。计划再增加 Accessory、WorldGen 和 Dimension，第一阶段合计 13 组。模块提供配置内容与数据表定义，核心管理配置文件和共享 SQLite 数据库。正式组合保持零业务模块，运维可通过四条 `/ltsx core` 命令查询本服。欢迎消息由隔离工程中的 Assistant 实现，用于验证配置、玩家加入和健康上报。正式核心不发欢迎消息，不内置广播和测试玩法。
+**截至步骤 6.2，核心已有十一组 API。** P1 已在 P0 基础上新增 Config、Database、Management、Chat、Networking、Storage 和 Accessory。计划再增加 WorldGen 和 Dimension，第一阶段合计 13 组。模块提供配置内容与数据表定义，核心管理配置文件和共享 SQLite 数据库。正式组合保持零业务模块，运维可通过四条 `/ltsx core` 命令查询本服。欢迎消息由隔离工程中的 Assistant 实现，用于验证配置、玩家加入和健康上报。正式核心不发欢迎消息，不内置广播和测试玩法。
 
 | 需要决定的事 | 阅读位置 |
 |---|---|
@@ -47,7 +47,7 @@ P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建
 | 5.1 [Core API 统一与整理](#步骤-51-core-api-统一与整理) [已通过](#步骤-51-验证记录) | 拆分权限声明与查询，补全卡片操作身份，统一客户端注册与会话入口，整理结果类型、公开工具、模板和指南 | 合法调用编译通过，阶段误用在编译时被拒。双端实测授权、投递、断线与重新配置，旧引用无法影响新会话 | M6–M8、A2–A7、C2、D6、F1–F2、DB4、DB8、CH1–CH18、N1–N7 |
 | 6. 完成隔离集成 [已通过](#步骤-6-验证记录) | Assistant 发送欢迎消息并统计广播，Probe 转调和订阅，另用同一对模块建表联查，再加入私有管理器与暂停模拟对照 | 每次有效加入至多一条欢迎消息。广播实收、成功事件和累计差值吻合。暂停模拟不改变服务引用 | F1–F3、DB1–DB7、D3、D5、D9、D10 |
 | 6.1 [Storage 与跨模块服务](#步骤-61-storage-与跨模块服务) [已通过](#步骤-61-验证记录) | 按 [6.1.1–6.1.8](#实施顺序与服务联验) 封装六种原版数据作用域，执行模块定义的迁移，复用现有服务注册表 | 无表请求也能恢复游戏状态。跨模块调用、死亡策略、迁移与可选副本相互隔离 | [ST1–ST8](#storage-专项验收) |
-| 6.2 [Accessory 封装 Trinkets](#步骤-62-accessory-封装-trinkets) | 按 [6.2.1–6.2.8](#饰品实施顺序) 核验双端依赖，为 `LivingEntity` 提供标准与自定义槽位、动态容量、装备行为及基础穿戴显示 | 双端穿脱、缩容、重生和重开后物品去向可核对，属性与实际生效装备一致 | [TR1–TR6](#accessory-专项验收) |
+| 6.2 [Accessory 封装 Trinkets](#步骤-62-accessory-封装-trinkets) [已通过](#步骤-62-验证记录) | 按 [6.2.1–6.2.8](#饰品实施顺序) 核验双端依赖，为 `LivingEntity` 提供标准与自定义槽位、动态容量、装备行为及基础穿戴显示 | 双端穿脱、缩容、重生和重开后物品去向可核对，属性与实际生效装备一致 | [TR1–TR6](#accessory-专项验收) |
 | 6.3 [WorldGen 生成框架](#步骤-63-worldgen-生成框架) | 增加可选预设、内容注册、地形策略及模块自定义生成器 | 原版选项保留，基础示例与模块生成器可在不同维度复现和重开 | [WG1–WG8](#worldgen-专项验收) |
 | 6.4 [Dimension 多世界管理器](#步骤-64-dimension-多世界管理器) | 管理维度目录、动态装卸、传送与存档 | 在线装卸与重开一致。重载保留数据，同名重建隔离旧状态，破坏性操作受保护 | [DIM1–DIM8](#dimension-专项验收) |
 | 7. [验证故障与重开](#步骤-7-故障与重开) | 复核采样、快照、事务、广播、权限、线程和清理，再联验四项扩展 | 快照故障不改变业务结果。重开保留已保存数据，旧作用域失效，故障恢复不串档 | DB8–DB12、D2、D4–D7、D11、M3、E1、A4–A8 及新增专项故障分支 |
@@ -547,21 +547,22 @@ P0 已有[32 项验收记录](LTSXCORE-P0-ACCEPTANCE.md)。P1 要在完整构建
 
 ## 工程结构与交付
 
-以下目录反映步骤 6.1 的实现。旧版模块升级时参照[入口迁移对照](#入口迁移对照)。
+以下目录反映步骤 6.2 的实现。旧版模块升级时参照[入口迁移对照](#入口迁移对照)。
 
-沿用 [P0 工程结构](LTSXCORE-P0.md#工程结构与交付)和[模块模板](../templates/module/)。主工程的 Gradle 子工程仍为 `:ltsxcore` 与 `:distribution`。每个模组只打一个 JAR。截至步骤 6.1 的十组 API 均随 `ltsxcore.jar` 交付，客户端无需 LP 或 SQLite 运行库，也不运行专服的配置、数据库、指标或查询逻辑。
+沿用 [P0 工程结构](LTSXCORE-P0.md#工程结构与交付)和[模块模板](../templates/module/)。主工程的 Gradle 子工程仍为 `:ltsxcore` 与 `:distribution`。每个模组只打一个 JAR。截至步骤 6.2 的十一组 API 均随 `ltsxcore.jar` 交付。两端都加载 Trinkets Updated 4.0.1+26.1，客户端无需 LP 或 SQLite 运行库，也不运行专服的配置、数据库、指标或查询逻辑。
 
 ```text
 ltsxcore/src/main/java/link/botwmcs/ltsxcore/
 ├── LtsxCore                 安装一次平台回调，连接生命周期、命令和 tick
 ├── ReleaseManifest          保留已核验的本端制品信息与入口清单
 ├── api/
-│   ├── module/              ModuleRuntime 增加 config()、database()、management()、snapshot()、chat()、networking() 和 storage()
+│   ├── module/              ModuleRuntime 增加 config()、database()、management()、snapshot()、chat()、networking()、storage() 和 accessories()
 │   ├── service/             保持 register 与 require
 │   ├── permission/          PermissionRegistration、ModulePermissions 和 PermissionResult
 │   ├── command/             保持命令声明、策略、绑定和 ActionContext
 │   ├── config/              配置请求、类型化实例、字段注解、区间值和更新结果
 │   ├── database/            表与列声明、表构造类接口、授权视图、SQL、事务和异步结果
+│   ├── accessory/           饰品与布局声明、行为、查询、穿脱结果和事件
 │   ├── storage/             六种目标、声明与绑定、格式版本、迁移器、死亡策略和结果
 │   ├── chat/                ModuleChat、SentChatHandle、ChatCardDefinition、富文本及补全上下文
 │   ├── networking/          通道声明、收发、限额、目标与上下文
@@ -572,17 +573,20 @@ ltsxcore/src/main/java/link/botwmcs/ltsxcore/
 ├── chat/                    本服投递、操作校验、回执与聊天专用载荷
 ├── config/                  解析字段元数据、校验、调用模块构造器、管理实例及存储
 ├── database/                共享 SQLite 连接、表目录、迁移、请求队列和关闭管理
+├── accessory/               生成内置数据包、对接 Trinkets、校验实物、分发行为与指标
 ├── storage/                 声明冻结、本服句柄、目标核验、NBT 保护、原版与 Fabric 适配及指标
 ├── management/              上报归属、健康与指标记录、不可变的模块读数
 ├── permission/              复用会话与 LP，统计核心经手的授权结果
 └── command/                 在保留路径挂载四条管理查询
 
 ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/
+├── api/accessory/           客户端只读查询、渲染器、挂点和当帧上下文
 ├── api/module/              LtsxClient、ClientRegistration、ClientRuntime
 ├── api/networking/          ClientNetworkRegistration、ClientNetworking
 ├── api/chat/                ClientChatRegistration、ClientChat、消息行、卡片、句柄、交互上下文与图标
 ├── api/animation/           SlideAnimate
 ├── module/                  客户端登记、归属、判重与冻结
+├── accessory/               连接有效性校验、挂点选择与原版模型绘制
 ├── networking/              客户端配置应答、连接切换与 Play 分发
 ├── chat/                    客户端接收、卡片渲染器登记、回执和操作发送
 ├── gui/                     聊天界面、消息布局与原版候选适配
@@ -608,7 +612,7 @@ ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/
 
 | 时机 | 核心执行 | 模块可以做什么 |
 |---|---|---|
-| Fabric 初始化与命令构树 | 核验制品与入口，冻结声明。创建世界前登记存档类型。步骤 6.2–6.4 再登记饰品定义、生成器及固定维度声明 | 声明只依赖定义。树重建可发生在工作线程，不捕获本服对象、不读磁盘配置 |
+| Fabric 初始化与命令构树 | 核验制品与入口，冻结声明。创建世界前登记存档类型和饰品定义。步骤 6.3–6.4 再登记生成器及固定维度声明 | 声明只依赖定义。树重建可发生在工作线程，不捕获本服对象、不读磁盘配置 |
 | `SERVER_STARTING` | 分配本服标识，按已核验的元数据建立本服目录，初始化空服务表与管理状态。记录单调起始时间 | 尚无可调用的本服入口 |
 | `SERVER_STARTED` 与 `onStart` | 先确认 LP 就绪，读取核心配置。逐模块创建实例，在回调前记下清理责任，签发服务、权限、配置、数据库、存档和管理入口 | 提供配置类和默认构造器，取得本服配置，绑定存档键，声明自己的表和初始记录，建立私有对象，登记共享实例、健康和指标。需要降级时明确报告原因 |
 | 全部 `onStart` 成功 | 冻结指标定义和表声明，停止接受服务登记。每个模块完成自己的 `onReady` 后标为 `READY` | 在自己的 `onReady` 绑定服务、取得其他模块授权的表并订阅本服事件。此时 `isRunning()` 仍为假 |
@@ -1098,7 +1102,7 @@ channels.find("global").onComplete(result -> {
 | 核心 `ltsxcore` | 已校验的版本、本服会话和核心自有统计 | 目录中单列核心一行，归属 ID 为 `ltsxcore`。`core` 只作命令路径，不创建第二个模组或业务工厂 |
 | 生命周期模块 | 清单、Fabric 的 ID、名称、版本和直接必需依赖，冻结的入口及本服回调 | 每模组一行。记录启动耗时、阶段与主动上报的健康。没有共享服务的模块同样计入 |
 | 纯原生 LTSX 模组 | 本端已加载的自有制品，没有 `ltsx:module` | 每模组一行，标明“已加载，未接入管理”。耗时与业务健康显示不适用，不计为故障 |
-| 游戏和平台依赖 | Minecraft、Loader、Fabric API、LP、独立权限组件及其内嵌依赖。步骤 6.2 将加入核验后的 Trinkets 及必要依赖 | 用于核对版本和依赖，排除在 LTSX 模块总数之外 |
+| 游戏和平台依赖 | Minecraft、Loader、Fabric API、LP、独立权限组件、Trinkets Updated 及其内嵌依赖 | 用于核对版本和依赖，排除在 LTSX 模块总数之外 |
 | 共享服务 | `ServiceTable` 完成登记和绑定后的精确类型键 | 每个键一行。提供方一个，绑定方可为空。私有对象、直接方法调用和事件订阅不增加服务数 |
 
 正式组合现有顶层制品只有核心和[固定平台依赖](../gradle.properties)。本阶段可从已核验顶层清单排除这组平台制品，留下自有模组。隔离工程也按同一口径验收。Loom 无清单时沿用 `dev-<版本>` 标识，从开发工程的模组列表及加载元数据补齐原生模组，不能把开发回退带入部署模式。正式清单缺项或错版仍按 P0 阻止启动。
@@ -1632,7 +1636,7 @@ v4、版本类型错误、无法识别的无版本、损坏封装、路径缺失
 
 ## 步骤 6.2 Accessory 封装 Trinkets
 
-**设计已确定，6.2.1–6.2.8 均待实施。** 先在隔离工程验证 26.1 双端依赖，再接入 Core。以下类型和方法名为草案，按[公共 API 设计规范](LTSX-API-DESIGN.md)在实现时核定。八个开发步骤沿用 [TR1–TR6](#accessory-专项验收)，不另增验收编号。
+**6.2.1–6.2.8 已完成。** 已通过 [TR1–TR6 分步验收](#步骤-62-验证记录)。按[模块指南](../modules/README.md#饰品接入)接入。公开类型遵循[公共 API 设计规范](LTSX-API-DESIGN.md)。
 
 ### 饰品系统的职责与范围
 
@@ -1648,9 +1652,9 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 #### 6.2.1 双端依赖与发行核验
 
-1. 沿用 Minecraft **26.1**、Java 25、Fabric Loader 0.19.5 和 Fabric API 0.145.1+26.1。原作者的 [Trinkets](https://modrinth.com/mod/trinkets/changelog) 未列出 26.1 版本。[Trinkets Continued](https://www.curseforge.com/minecraft/mc-mods/trinkets-continued) 建议该版本使用 Updated。先在仓库外验证 [Trinkets Updated 4.0.1+26.1](https://modrinth.com/mod/trinkets-updated/version/4.0.1%2B26.1)，暂不锁定制品。
-2. 对照候选版的 [Fabric 声明](https://raw.githubusercontent.com/Patbox/trinkets/4.0.1%2B26.1/src/main/resources/fabric.mod.json)和[构建配置](https://raw.githubusercontent.com/Patbox/trinkets/4.0.1%2B26.1/build.gradle)检查实际 JAR。区分主 ID `trinkets_updated` 和兼容别名，核对 `yumi_mc_core` 等依赖是否已内嵌，避免漏装或重复打包。核实 `eu.pb4.trinkets` 下的槽位加载、装备校验、回调和渲染入口。在初次加载、重载和重生时，确认能否先恢复额外容量，再由后端检查装备是否超出容量。
-3. 实测专服、客户端、联机、断线重连和保存重开。通过后将 Trinkets 作为双端必需的平台依赖，锁定版本、制品来源与 SHA-256，更新 Gradle 校验、模组依赖、两端发行清单和运行时检查。第三方依赖从 LTSX 模块统计中排除。
+1. 沿用 Minecraft **26.1**、Java 25、Fabric Loader 0.19.5 和 Fabric API 0.145.1+26.1。原作者的 [Trinkets](https://modrinth.com/mod/trinkets/changelog) 未列出 26.1 版本。[Trinkets Continued](https://www.curseforge.com/minecraft/mc-mods/trinkets-continued) 建议该版本使用 Updated。已在隔离工程核验并锁定 [Trinkets Updated 4.0.1+26.1](https://modrinth.com/mod/trinkets-updated/version/4.0.1%2B26.1)。Gradle 从 Modrinth 文件 `XkGsalta` 取得 JAR。
+2. 已对照 [Fabric 声明](https://raw.githubusercontent.com/Patbox/trinkets/4.0.1%2B26.1/src/main/resources/fabric.mod.json)和[构建配置](https://raw.githubusercontent.com/Patbox/trinkets/4.0.1%2B26.1/build.gradle)检查实际 JAR。主 ID 为 `trinkets_updated`，已包含 `yumi_mc_core 1.0.1+26.1`。`eu.pb4.trinkets` 只用于 Core 内部适配。升级后须重验数据加载、原生穿脱、外观层同步、破损和死亡处理的注入点。
+3. 两端都要求该平台依赖。Gradle 校验来源和 SHA-256，Fabric 校验依赖，运行时核对两端各自的发行清单、制品和版本。D1 不统计平台模组。正式组合仍无业务模块和额外槽位。
 
 **完成条件（TR1）。** 正式和测试组合各自通过双端握手。漏装、错版和摘要不符分别定位失败阶段。专服不加载渲染类，零业务组合的 D1 仍只有 Core，业务服务与绑定均为 0。
 
@@ -1658,7 +1662,7 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 公共类型放在 `api/accessory/`，本服实现放在 `accessory/`。Trinkets 与底层事件库的类型仅在适配层使用。客户端单独提供 `client/api/accessory/` 和 `client/accessory/`。模块通过 Core 接入饰品，无需直接依赖 Trinkets。引用其他业务模块的公开定义时仍须声明直接依赖。
 
-| 阶段 | 拟用入口 | 有效期与职责 |
+| 阶段 | 公共入口 | 有效期与职责 |
 |---|---|---|
 | 公共声明 | `registration.accessories()` → `AccessoryRegistration` | 在 `LtsxModule.register` 中登记槽位组、槽位、物品、属性和行为工厂。结束后冻结并统一核对引用，进程级声明不捕获活跃实体或本服服务 |
 | 每服启动 | `runtime.accessories()` → `ModuleAccessories` | `onStart` 创建本服行为实例，`onReady` 绑定所需业务服务。全部就绪后在所属服务器线程开放读写 |
@@ -1671,7 +1675,7 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 1. `registerGroup` 接收 `SlotGroupDefinition`，声明资源 ID、译名、顺序、图标和原生界面锚点。`registerSlot` 接收 `SlotDefinition`，声明所属组、基础容量、适用实体、顺序、图标、物品限制、死亡规则和外观槽位选项。界面字段与后端的实际映射在 6.2.1 核验。
 2. 物品可直接引用标准槽位。例如 Logica 和 LogicB 的戒指都引用 `AccessorySlots.RING`。新增专用槽位时，Logica 在自己的命名空间登记 `logica:jewelry` 组和 `logica:charm` 槽位。其他模块可引用已有定义，不能静默改写其容量。冻结时检查越权、重名、缺组、非法容量、未声明的跨模块引用及映射到同一后端槽位的冲突。错误定位到模块和资源 ID。
-3. 从同一份声明产生 Trinkets 可加载的数据资源。优先验证在首次资源加载前提供内置数据包，若时序不允许，则改用构建期数据生成。核对初次加载和 `/reload` 后真正开放的槽位、索引与容量。移除槽位、改变适用实体或缩容时执行 [6.2.6 的安全检查](#626-属性动态容量与事件)。
+3. 声明冻结后生成只读内置数据包，随服务器资源加载提供 `trinkets:slots` 和 `trinkets:entities` 数据。自定义键编码为独立的组名和槽位名。后端读取组顺序、原生背包锚点、槽位顺序与图标。组译名和组图标留给模块界面读取。`/reload` 复用同一份布局，实体绑定冲突在准备阶段拒绝。改变基础容量、移除槽位或改变适用实体须先处理受影响的装备并重启。
 
 **完成条件（TR2）。** 两模块能共用标准槽位并独立扩展。选取玩家、一种获准的非玩家生物和一种未获准的生物，逐一对照预期与实际槽位。新布局校验失败时不得部分生效。
 
@@ -1689,7 +1693,7 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 `ModuleAccessories` 以当前已加载的 `LivingEntity` 为目标。查询返回独立副本或只读视图，不暴露可写容器。`AccessorySlot` 标识槽位、索引及功能或外观位置，操作时重新检查该位置是否仍然存在。
 
-| 能力 | 拟用方法 | 调用约定 |
+| 能力 | 方法 | 调用约定 |
 |---|---|---|
 | 布局和装备 | `groups`、`slots`、`capacity`、`find`、`equipped`、`count` | 读取实际开放的布局和当前有效容量。区分空槽、无效索引与对象不可用 |
 | 状态与预检 | `isEquipped`、`isActive`、`isVisible`、`canEquip`、`canUnequip` | 分别表达已穿戴、效果生效、模型可见。外观位置可显示模型但不提供功能加成。预检通过不保证最终提交成功 |
@@ -1706,10 +1710,10 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 #### 6.2.6 属性、动态容量与事件
 
 - **属性。** 封装原版 `ADD_VALUE`、`ADD_MULTIPLIED_BASE`、`ADD_MULTIPLIED_TOTAL`。按定义、实际槽位、索引和修饰项生成稳定且互不覆盖的标识。只对生效位置应用一次。卸下、失效、替换时精确移除对应加成，重生、跨维度和重开按实际装备恢复。
-- **动态容量。** 基础容量来自槽位定义。`addSlotModifier` 按佩戴者、槽位和模块命名空间内的来源 ID 设置增量，重复设置同一来源只更新该项。`removeSlotModifier` 仅撤销调用方的指定来源。不同来源可以叠加。机制按本次实体实例生效，重登或重生后由所有者根据解锁进度、装备等事实重新计算。例如 `addSlotModifier(player, AccessorySlots.RING, id("rebirth_bonus"), 1)` 只修改该模块的转生加成。
+- **动态容量。** 基础容量来自槽位定义。`addSlotModifier` 按佩戴者、槽位和模块命名空间内的来源 ID 设置增量，重复设置同一来源只更新该项。`removeSlotModifier` 仅撤销调用方的指定来源。不同来源可以叠加。增量用后端持久修饰保存，原生读档先恢复容量再恢复物品。重登或重生后，所有者按解锁进度和装备等事实重新核对来源。每个槽位含增量最多 256 个位置。例如 `addSlotModifier(player, AccessorySlots.RING, id("rebirth_bonus"), 1)` 只修改该模块的转生加成。
 - **安全缩容。** 先检查被移除的每个位置，包括外观位置。可以安全转移时，先确认腾挪或返还方案，再执行并核对物品总数。满背包、禁止卸下、非玩家没有合法去向等情况下，拒绝会丢失装备的变更，保留原容量与装备。对数据重载也必须在新布局生效前验证，无法保证安全的在线缩容暂不开放。
 - **持续行为。** `tickInterval` 以游戏 Tick 为单位，声明间隔须为正数。没有 Tick 行为的饰品不调度。优先复用后端遍历，在服务器线程只对生效项按间隔执行，避免每个模块全量扫描实体。
-- **事件。** 用 Fabric Event 提供 `AccessoryEquipped`、`AccessoryUnequipped`、`AccessoryBroken`、`AccessoryActivationChanged`。按实际变化去重，原生路径和 Core 请求不能各发一次。单纯切换激活状态不重新穿脱。卸下、死亡、实体卸载、停服时清除失效引用和待执行的旧回调。
+- **事件。** 用 Fabric Event 提供 `AccessoryEvents.EQUIPPED`、`UNEQUIPPED`、`BROKEN`、`ACTIVATION_CHANGED`。按实际变化去重，原生路径和 Core 请求不能各发一次。单纯切换激活状态不重新穿脱。卸下、死亡、实体卸载、停服时清除失效引用和待执行的旧回调。
 
 **完成条件（TR2–TR4、TR6）。** 在基础生命值 20 的隔离样本中，两枚各加 4 的戒指依次穿上、卸下一枚、重开、卸下最后一枚，读数应为 `20 → 24 → 28 → 24 → 24 → 20`。另以基础容量 2、等级与转生两个来源各加 1 验证 `2 → 3 → 4`。重复设置仍为 4，撤销一个来源后为 3。再占用末位并阻断返还，确认缩容拒绝且无物品丢失。
 
@@ -1721,7 +1725,7 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 2. **挂载与绘制。** `AccessoryRenderContext` 只在本次回调有效，提供只读的佩戴者与装备信息、当前姿态、已解析的挂点变换和绘制所需的上下文。先用原版模型与普通物品验证头部、躯干、背部、手臂和腿部挂载。非玩家实体按自身模型提供的部位匹配，缺少挂点时跳过该处绘制，不改变装备。避免同一位置由后端和模块各画一次。
 3. **资源与有效期。** 换装、移除实体、跨世界、断线和重新配置时清理失效引用。资源重载后按新资源绘制，不重复登记回调。不得跨帧保存实体模型、矩阵或缓冲区。缺少外观资源时选用原版物品显示或跳过该次绘制，保留真实装备及属性。
 4. **后续适配。** 保留上述绘制回调，未来由 Core 客户端适配层把挂点和展示状态交给 [Hwei 的实体挂载与模型预览](HWEI-DESIGN.md#实体挂载与模型预览)。通用模型加载、材质缓存、骨骼动画、GeckoLib 适配、GUI 预览与自定义装备页均不列入 6.2.7。业务模块提供素材、动作条件及页面内容。
-5. **同步。** 真实槽位、物品和原生界面由 Trinkets 负责。仅当模块需要额外展示信息或交互意图时才使用 Core Networking，避免重复同步整份背包。客户端不能自行决定属性生效或换装成功。
+5. **同步。** 槽位、物品和原生界面走 Trinkets。4.0.1 默认只向本人同步当前界面层，首次跟踪也只包含功能层。Core 通过原有载荷补齐本人未选中层的变化，以及新跟踪者缺失的外观位置。只向 Fabric 非持久化同步附件写入未激活的位置，不复制背包。`gameplay.cosmetic_slots` 和 `gameplay.equipment_hiding` 由服务器的 `config/trinkets.json` 控制，默认关闭。
 6. **死亡。** `AccessoryDropRule` 支持 `DEFAULT`、`KEEP`、`DROP`、`DESTROY`。复用后端[最终掉落规则](https://raw.githubusercontent.com/Patbox/trinkets/4.0.1%2B26.1/src/main/java/eu/pb4/trinkets/api/TrinketsApi.java)，核对物品规则、槽位规则与保留物品游戏规则的组合。分别记录保留、落地及按规则销毁的数量。
 
 | 数据 | 保存责任与恢复方式 |
@@ -1737,7 +1741,29 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 - **按模块观测。** 通过现有 Management 分别用 `accessory.registered`、`accessory.slots` 记录本服饰品定义数和槽位定义数，用当前值记录 `accessory.equipped`、`accessory.active`，用累计值记录 `accessory.equips_total`、`accessory.unequips_total`、`accessory.rejections_total`、`accessory.ticks_total`、`accessory.tick_nanos_total`、`accessory.errors_total`。共享槽位的定义按所有者计一次，装备和行为按饰品所属模块计数。核对每模块 128 项限额，标签及诊断不含玩家标识或物品正文。
 - **仓库外联验。** Logica 提供生命与力量戒指、恢复护符、等级项链、禁止卸下的戒指、保留与销毁护符和测试披风。LogicB 复用标准槽位、扩展独立槽位、查询装备、订阅事件并发起受保护操作。冲突声明和故障注入单独组包。使用真实后端、两名玩家及非玩家实体，逐次核对实物、属性、回调、模型和 `/ltsx core metrics module logica` 读数。
-- **移交。** 按 [TR1–TR6](#accessory-专项验收) 留存构建与发行摘要、隔离测试、双端实机、失败与恢复证据，列出未测项。更新模块指南、可编译示例和相关模板，核对正式组合无测试物品、测试命令或业务模块。完成分步验收后再将进度更新为 11/13 组 API。
+- **移交。** 已更新[模块指南和可编译示例](../modules/README.md#饰品接入)、[模板](../templates/module/)及两端发行清单。正式组合无测试物品、测试命令或业务模块。当前进度为 11/13 组 API。
+
+## 步骤 6.2 验证记录
+
+**2026-12-23 · TR1–TR6 通过分步验收。** 在 macOS arm64、Java 25、Minecraft 26.1、Fabric Loader 0.19.5、Fabric API 0.145.1+26.1 和真实 LuckPerms 上运行本机回环专服。测试使用两个离线合成身份，未安装 Hwei 或 GeckoLib。隔离模块、故障注入与测试命令均在仓库外。主工程 `./gradlew --offline --console=plain build :distribution:assembleTest` 通过。主工程无测试源。仓库外原有 JUnit 255 项全部通过，另行编译[公共端和客户端示例](../modules/README.md#饰品接入)。
+
+| 项目 | 操作与观察 |
+|---|---|
+| TR1 依赖与发行 | `trinkets_updated 4.0.1+26.1` 内嵌 `yumi_mc_core 1.0.1+26.1`。正式 `959fcb2324a7` 和测试 `9d6ee48a4697` 两个零业务组合均启服、握手、退出和停服，D1 仅 Core，服务和绑定均为 0。漏装或模拟 4.0.0 由 Loader 拒绝，改动可正常读取的 JAR 由 Core 摘要校验拒绝。隔离 Logica 和 LogicB 的源码无后端依赖 |
+| TR2 布局与容量 | 两模块共用戒指位，另有 `logica:charm` 与 `logicb:gem`。玩家、驯服狼、牛的基础戒指位分别为 2、2、0。拒绝重名、越权、缺组、非法容量与缺少直接依赖。两来源使容量 `2 → 3 → 4`，重复设置仍为 4。末位有装备且背包已满时返回 `INVENTORY_FULL`，保留 4 个位置和 24 点生命上限。腾空后缩到 3，物品返还。冲突数据包在重载准备时拒绝，原布局与装备仍在。修正后重载成功 |
+| TR3 实物转移 | Core 预检、指定穿戴、快速装备、替换、卸下和原生界面点击、Shift、右键均在实机执行。拒绝过期来源、无效索引、无效物品、满槽、满背包、禁止卸下、条件不符和无权限操作他人或其宠物。早期和停服写入返回 `UNAVAILABLE`，嵌套修改返回 `BUSY`，异线程读取抛错。隔离副本在换装写入后模拟失败，返回 `BACKEND_FAILED`。原戒指仍在，生命上限 24，披风回到原背包格。无额外穿脱通知，随后能正常卸下 |
+| TR4 属性、行为与管理 | 两枚戒指令生命上限 `20 → 24 → 28`，暂停效果降到 20，恢复为 28，卸一枚为 24。另在额外位置保留一枚，重载和跨进程重开均为 24，撤销后为 20。跨维度往返仍为 24。无持续行为的戒指未派发 Tick。按每 Tick 和每 20 Tick 执行的两个样本分别为 92 和 2 次，合计 94 次。Logica 指标为 10 种饰品、4 种槽位、当前 2 件装备且均生效、累计穿 9 次卸 7 次、条件及权限拒绝 3 次、异常 0 次。另测业务回调抛错，已完成穿戴未重试，破损只通知一次 |
+| TR5 展示与会话 | 原生背包和第三人称截图核对头部与手臂显示。另记录躯干、背部、腿部和狼头挂点提交。两名玩家核对外观覆盖、切换激活、离开再进入跟踪范围、资源重载与重连。隐藏后 `visible=false`、`active=true`，生命上限仍为 24。缺失物品资源时保留装备，补齐原版物品模型后正常绘制。断线后旧视图拒绝读取。资源重载后无需重新注册 |
+| TR6 保存、重生与掉落 | 额外位置索引 2 的戒指在容量 3 下正常重开。驯服狼的生命上限从 40 增到 44，重开仍为 44，死亡掉落一枚戒指。玩家重连、死亡重生及保存重开不重复触发穿戴奖励。外观层与功能层分别保留，卸下后耐久组件 `minecraft:damage=3` 未变。下面两轮各用四件物品逐件对账 |
+
+| 保留物品规则 | DEFAULT 外观 | KEEP 额外位 | DROP 功能位 | DESTROY 功能位 | 合计 |
+|---|---|---|---|---|---|
+| 关 | 落地 1 | 保留 1 | 落地 1 | 销毁 1 | 4 |
+| 开 | 保留 1 | 保留 1 | 落地 1 | 销毁 1 | 4 |
+
+**接入边界。** 零业务组合不开放任何 Core 槽位。玩家操作使用自己的主背包，宠物要求同一维度、8 格内、所有者为操作者。永久解锁由模块用 Storage 记账。Trinkets 的持久容量修饰在读入物品前恢复，业务模块在本服运行后按来源核对。原生外观和隐藏开关默认关闭，本轮在隔离服务器显式开启。组译名和组图标供模块界面读取，原生界面按组锚点和槽位图标显示。
+
+**证据与范围。** 本机脱敏记录为 `build/reports/p1-step6.2.log`，隔离复现包为 `build/reports/p1-step6.2-source.zip`。包内含脚本、模块和搭建说明，不含游戏、账号、存档或 EULA。未验证公网账号、其他 Trinkets 分支、任意第三方容器改写或 Hwei 高级模型。移除定义、替换基础布局或关闭正在使用的外观层前须安排物品迁出。本记录不代替步骤 7、8 的整体验收。
 
 ## 步骤 6.3 WorldGen 生成框架
 
@@ -1800,7 +1826,7 @@ Trinkets 管理真实容器、装备存档、基础同步和原生界面。Core 
 
 | 组合 | 准备与运行方式 | 可证明的内容 |
 |---|---|---|
-| 正式组合 | 从主工程 `distribution/build/release/` 成对部署。核心和 Fabric API 随双端，LP、独立权限组件和 SQLite 运行库只随专服。步骤 6.2 后按核验清单增加 Trinkets 和必要依赖 | 零业务模块启停、握手、真实来源、四条只读查询、维度权限和停服后重启 |
+| 正式组合 | 从主工程 `distribution/build/release/` 成对部署。核心、Fabric API 和 Trinkets Updated 随双端，LP、独立权限组件和 SQLite 运行库只随专服 | 零业务模块启停、握手、真实来源、四条只读查询、维度权限和停服后重启 |
 | 6.1–6.4 隔离组合 | 在仓库外使用独立存档和合成玩家，准备无表与可选副本两组、饰品物品、模块生成器和可丢弃维度。保存干净副本 | 对照原版文件、对象身份、物品总量、固定坐标、客户端状态和重开结果。删除、重置和损坏测试不接触日常存档 |
 | 隔离逻辑测试 | 仓库外副本，使用临时测试依赖、可控时钟、文件操作替身、身份及发布故障 | 时间边界、所有权、冻结、错误分支、深拷贝、回滚与清理顺序。替身不能替代真实 LP、加载和联机 |
 | 网络与聊天 | 在隔离组合用两个模块声明等长消息。分别启动一人回环、两人定向、同连接重新配置与故障组合 | 对照 [N1–N8](#networking-专项验收)、[CH1–CH18](#聊天专项验收) 及[直发基线](#步骤-44-至-46-验证记录)。记录双端制品摘要、负载、接收顺序和快照差值 |

@@ -128,7 +128,7 @@ record ReleaseManifest(String releaseId, String side, String minecraft, String l
             }
         }
         boolean server = side.equals("server");
-        if (!ids.containsAll(Set.of("ltsxcore", "fabric-api"))
+        if (!ids.containsAll(Set.of("ltsxcore", "fabric-api", "trinkets_updated"))
                 || ids.contains("luckperms") != server || ids.contains("fabric-permission-api-v1") != server) {
             throw new IllegalStateException("Wrong LTSX mod set for " + side);
         }

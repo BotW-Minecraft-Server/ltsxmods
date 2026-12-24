@@ -3,6 +3,12 @@
   "package": "link.botwmcs.ltsxcore.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AccessoryPackMixin",
+    "AccessoryDeathMixin",
+    "AccessoryBreakMixin",
+    "AccessorySyncMixin",
+    "AccessoryLayoutMixin",
+    "AccessoryMenuMixin",
     "SavedDataStorageAccessor",
     "PlayerCommandMixin",
     "CommandBlockMixin",

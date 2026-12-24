@@ -18,6 +18,8 @@ import link.botwmcs.ltsxcore.client.api.chat.ClientChatRegistration;
 import link.botwmcs.ltsxcore.client.api.module.ClientRegistration;
 import link.botwmcs.ltsxcore.client.api.module.ClientRuntime;
 import link.botwmcs.ltsxcore.client.api.networking.ClientNetworkRegistration;
+import link.botwmcs.ltsxcore.client.accessory.AccessoryRenderers;
+import link.botwmcs.ltsxcore.client.api.accessory.ClientAccessoryRegistration;
 import link.botwmcs.ltsxcore.client.chat.ChatCardRenderers;
 import link.botwmcs.ltsxcore.client.gui.ChatSuggestionProviders;
 import link.botwmcs.ltsxcore.client.networking.ClientNetworkSession;
@@ -86,6 +88,14 @@ public final class ClientRegistrations implements ClientRegistration, ClientChat
         if (!moduleId.equals(id.getNamespace())) {
             throw new IllegalArgumentException(moduleId + " cannot register " + id);
         }
+    }
+
+    @Override public ClientAccessoryRegistration accessories() {
+        checkOpen();
+        return (item, renderer) -> {
+            checkOwner(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item));
+            AccessoryRenderers.register(item, renderer);
+        };
     }
 
     @Override public ClientChatRegistration chat() {

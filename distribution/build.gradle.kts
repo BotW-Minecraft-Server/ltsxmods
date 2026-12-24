@@ -227,7 +227,7 @@ fun assembleDistribution(kind: String) = tasks.register<Sync>("assemble${kind.re
             }
         }
         val ids = records.map { it.getValue("id") }
-        check(ids.distinct().size == ids.size && ids.containsAll(serverOnly + "ltsxcore" + "fabric-api")) {
+        check(ids.distinct().size == ids.size && ids.containsAll(serverOnly + "ltsxcore" + "fabric-api" + "trinkets_updated")) {
             "Incomplete or duplicate mod IDs: $ids"
         }
         // One identity for the pair, including the server-only dependencies.

@@ -436,21 +436,111 @@ final class LogicaRuntime implements ModuleLifecycle {
 - **故障。** 校验、回调、版本、迁移及编解码失败时，按 [StorageResult.Status](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/storage/StorageResult.java) 降级。不能用默认值覆盖原件。版本升级和迁移样本由模块维护，详见[数据版本与迁移职责](../docs/LTSX-API-DESIGN.md#数据版本与迁移职责)。
 - **统计。** `/ltsx core metrics module logica` 可查本服读数。每个有声明的作用域占用 9 个模块指标，计入现有 128 项限额。将 `storage.<作用域>.` 下的名字留给 Core。更新和数据库请求分别统计。
 
+例如 LogicB 要增加玩家专精时，按[共享本服实例](#共享本服实例)绑定 Logica 的 `MasteryService`，将本次有效操作交给它复核。Logica 通过 Storage 修改玩家状态，可独立向数据库写入排行榜副本。排行榜写入失败不改变玩家存档。跨维度记录须区分实际维度实例，不能只凭同名 ID 恢复旧数据。
+
+### 饰品接入
+
+只依赖 Core 的[公共接口](../ltsxcore/src/main/java/link/botwmcs/ltsxcore/api/accessory/)与[客户端接口](../ltsxcore/src/client/java/link/botwmcs/ltsxcore/client/api/accessory/)。发行包已包含 Trinkets Updated。模块不要再安装另一个 Trinkets 实现、重复登记后端回调或保存第二份装备。
+
+#### 声明槽位和物品
+
+下面是隔离模块 `logica` 的完整 `ltsx:module` 入口。普通物品先在原版注册表登记，再声明饰品。物品 ID 归当前模块。声明阶段不要读取物品默认栈，26.1 此时可能尚未绑定组件。
+
+```java
+package link.botwmcs.logica;
+
+import link.botwmcs.ltsxcore.api.accessory.*;
+import link.botwmcs.ltsxcore.api.command.ActionContext;
+import link.botwmcs.ltsxcore.api.module.*;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.Item;
+
+public final class RingModule implements LtsxModule {
+    public static final Item LIFE = registerItem();
+
+    private static Item registerItem() {
+        var id = Identifier.fromNamespaceAndPath("logica", "life");
+        var key = ResourceKey.create(Registries.ITEM, id);
+        return Registry.register(BuiltInRegistries.ITEM, key,
+                new Item(new Item.Properties().setId(key).stacksTo(1)));
+    }
+
+    @Override public void register(ModuleRegistration registration) {
+        var accessories = registration.accessories();
+        accessories.registerSlot(SlotDefinition.builder(AccessorySlots.RING)
+                .capacity(2).entity(EntityType.PLAYER).entity(EntityType.WOLF)
+                .cosmetic(true).build());
+        accessories.register(AccessoryDefinition.builder(LIFE)
+                .slot(AccessorySlots.RING)
+                .attribute(Attributes.MAX_HEALTH, 4, AttributeModifier.Operation.ADD_VALUE)
+                .build());
+        registration.lifecycle(Rings::new);
+    }
+
+    static final class Rings implements ModuleLifecycle {
+        private ModuleAccessories accessories;
+
+        @Override public void onStart(net.minecraft.server.MinecraftServer server, ModuleRuntime runtime) {
+            accessories = runtime.accessories();
+        }
+
+        AccessoryResult wear(ActionContext action, ServerPlayer actor, int inventoryIndex) {
+            var source = accessories.source(actor, inventoryIndex);
+            return accessories.quickEquip(action, actor, source);
+        }
+
+        @Override public void onStop() { accessories = null; }
+    }
+}
+```
+
+- **布局只声明一次。** 标准引用 `RING`、`NECKLACE`、`BRACELET`、`BELT` 和 `BACK` 不自动分配容量。另一个模块只需为自己的物品调用 `.slot(AccessorySlots.RING)`。自定义组用 `registerGroup`，自定义槽位用 `.group(groupId)`。引用其他业务模块的自定义键时，在 Gradle 和 `fabric.mod.json` 同时声明直接依赖。修改布局要重启，先安排已有物品的去向。
+- **权限与真实来源。** 在已授权的同步命令或网络处理器中原样传递 `ActionContext`。`source` 接收服务器主背包索引 0–35。给宠物换装时，操作者仍提供背包，佩戴者须为同维度、8 格内且归该玩家控制的 `OwnableEntity`。`.permission(node)` 复核已声明的玩家节点。`canEquip` 和 `canUnequip` 只作预检。`replace`、`unequip` 和 `damage` 使用 `find` 返回的当前快照。失败时重新查询，不按旧快照补发。
+- **行为与事件。** 用 `.behavior(runtime -> …)` 创建本服实例。`canApplyEffects` 和穿脱条件应为纯判断，`.tickInterval(20)` 只向生效位置派发持续行为。监听 `AccessoryEvents` 的 `EQUIPPED`、`UNEQUIPPED`、`BROKEN` 和 `ACTIVATION_CHANGED` 时按实际服务器区分本服状态。存档恢复不触发穿戴奖励。属性按实际位置叠加。
+- **容量与存档。** 业务授权后用 `addSlotModifier(player, AccessorySlots.RING, Identifier.parse("logica:rebirth"), 1)` 设置来源，用 `removeSlotModifier` 撤销。基础数量与增量合计上限为 256。重复设置同一来源只更新该项。Trinkets 先恢复容量再读物品。永久解锁进度由模块用 Storage 保存，重登、重生后按进度核对来源。满背包、禁止卸下或非玩家无接收位置时拒绝缩容。
+- **界面与外观。** 默认沿用 Trinkets 背包界面。`cosmetic(true)` 还要求服务器 `config/trinkets.json` 的 `gameplay.cosmetic_slots` 为 `true`。允许隐藏模型时同时开启 `gameplay.equipment_hiding`。这两项默认关闭，Core 尊重现有配置。已在用的外观位置须先腾空再关闭。外观只覆盖显示，不参与属性计算。
+
+#### 客户端挂点
+
+将下列类放入 `src/client/java` 并登记为该模块唯一的客户端入口。已有 `LtsxClient.register` 时合并到原回调内。示例用左臂挂点绘制原版物品模型，物品资源由模块提供。
+
+```java
+package link.botwmcs.logica.client;
+
+import link.botwmcs.logica.RingModule;
+import link.botwmcs.ltsxcore.client.api.accessory.AccessoryAnchor;
+import link.botwmcs.ltsxcore.client.api.accessory.AccessoryRenderer;
+import link.botwmcs.ltsxcore.client.api.module.LtsxClient;
+import net.fabricmc.api.ClientModInitializer;
+
+public final class RingClient implements ClientModInitializer {
+    @Override public void onInitializeClient() {
+        LtsxClient.register("logica", registration ->
+                registration.accessories().registerRenderer(RingModule.LIFE,
+                        AccessoryRenderer.item(AccessoryAnchor.LEFT_ARM)));
+    }
+}
+```
+
+使用 `LtsxClient.current()` 的 `accessories()` 查询该连接同步的佩戴、生效与可见状态。渲染时挂点已跟随模型姿态，缺少部位会跳过绘制。不要缓存实体、矩阵或缓冲区。高级模型和预览留给 [Hwei](../docs/HWEI-DESIGN.md#饰品渲染分工)。服务端用 `/ltsx core metrics module logica` 核对 `accessory.*` 指标，参见[步骤 6.2 验证记录](../docs/LTSXCORE-P1.md#步骤-62-验证记录)。
+
 ### 后续扩展
 
-步骤 6.2–6.4 仍在计划中。
+步骤 6.3–6.4 仍在计划中。
 
 | 业务需求 | 拟采用的接口和责任 |
 |---|---|
-| 提供饰品 | [Accessory 实施方案](../docs/LTSXCORE-P1.md#饰品实施顺序) 允许模块共用标准槽位或扩展自有槽位，为 `LivingEntity` 声明饰品和行为。Trinkets 管理真实装备与同步，模型在客户端登记 |
 | 定义矿物、结构、群系、地形或完整生成器 | [WorldGen](../docs/LTSXCORE-P1.md#步骤-63-worldgen-生成框架) 在创建世界前收集定义，生成期间不查询业务服务或数据库 |
 | 定义或操作多个维度 | [Dimension](../docs/LTSXCORE-P1.md#步骤-64-dimension-多世界管理器) 分开处理固定声明和运行期实例。传送前等待就绪，卸载后释放引用 |
 
-**饰品接入示例（6.2 设计，尚不可调用）。** Logica 和 LogicB 的戒指都可以引用 `AccessorySlots.RING`。Logica 通过 `registration.accessories()` 声明戒指，运行时通过 `runtime.accessories()` 按来源增加或撤销转生提供的额外位置。Storage 只保存解锁进度。若要给宠物换装，须同时校验玩家权限、宠物归属和物品来源。见[安全穿脱](../docs/LTSXCORE-P1.md#625-查询与安全穿脱)和[容量变更](../docs/LTSXCORE-P1.md#626-属性动态容量与事件)。
-
-**饰品显示（规划）。** [6.2.7](../docs/LTSXCORE-P1.md#627-客户端模型同步与持久化) 中，模块通过 `LtsxClient.register` 回调里的 `registration.accessories().registerRenderer` 绑定基础渲染器。使用当帧挂点绘制原版物品或模型，无需安装 Hwei。后续需要骨骼动画或装备页预览时，由 [Core 客户端适配层接入 Hwei](../docs/HWEI-DESIGN.md#饰品渲染分工)。模块提供素材与动作条件，世界和预览共用模型定义，各自持有动画实例。
-
-例如 LogicB 要增加玩家专精时，按[共享本服实例](#共享本服实例)绑定 Logica 的 `MasteryService`，将本次有效操作交给它复核。Logica 通过 Storage 修改玩家状态，可独立向数据库写入排行榜副本。排行榜写入失败不改变玩家存档。跨维度记录须区分实际维度实例，不能只凭同名 ID 恢复旧数据。
 
 ## 声明命令与权限
 

@@ -14,6 +14,7 @@ final class @entryClass@Runtime implements ModuleLifecycle {
     @Override
     public void onStart(MinecraftServer server, ModuleRuntime runtime) {
         this.runtime = runtime;
+        // runtime.accessories() 在运行期的服务器线程可用。换装时传递当前 ActionContext 和真实背包来源。
         // 在这里创建本服实例。只用 runtime.services().register(...) 登记需要共享的对象。
     }
 

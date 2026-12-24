@@ -10,6 +10,8 @@ import link.botwmcs.ltsxcore.LtsxCore;
 import link.botwmcs.ltsxcore.api.networking.NetworkMessage;
 import link.botwmcs.ltsxcore.api.networking.NetworkSendResult;
 import link.botwmcs.ltsxcore.client.api.chat.ClientChat;
+import link.botwmcs.ltsxcore.client.accessory.ClientAccessoryView;
+import link.botwmcs.ltsxcore.client.api.accessory.ClientAccessories;
 import link.botwmcs.ltsxcore.client.api.module.ClientRuntime;
 import link.botwmcs.ltsxcore.client.api.networking.ClientNetworking;
 import link.botwmcs.ltsxcore.client.gui.components.LtsxChatComponent;
@@ -31,6 +33,10 @@ import static link.botwmcs.ltsxcore.api.networking.NetworkMessage.Direction.*;
 import static link.botwmcs.ltsxcore.api.networking.NetworkSendResult.*;
 
 public final class ClientNetworkSession implements ClientNetworking, ClientRuntime {
+    private final ClientAccessories accessories = new ClientAccessoryView(this);
+
+    @Override public ClientAccessories accessories() { return accessories; }
+
     private static final Map<NetworkMessage<?>, BiConsumer<ClientRuntime, ?>> HANDLERS = new IdentityHashMap<>();
     private static volatile boolean ready;
     private static ClientNetworkSession active;

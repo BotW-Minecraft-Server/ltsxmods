@@ -21,6 +21,8 @@ import link.botwmcs.ltsxcore.management.ManagementSession;
 import link.botwmcs.ltsxcore.management.ModuleReport;
 import link.botwmcs.ltsxcore.permission.PermissionSession;
 import link.botwmcs.ltsxcore.service.ServiceTable;
+import link.botwmcs.ltsxcore.accessory.AccessorySession;
+import link.botwmcs.ltsxcore.api.accessory.ModuleAccessories;
 import link.botwmcs.ltsxcore.api.storage.ModuleStorage;
 import link.botwmcs.ltsxcore.storage.StorageRegistry;
 import link.botwmcs.ltsxcore.storage.StorageSession;
@@ -55,6 +57,7 @@ final class ModuleSession {
     private final ModuleDirectory directory;
     private final LinkedHashMap<String, RunningModule> started = new LinkedHashMap<>();
     private PermissionSession permissions;
+    private AccessorySession accessories;
     private RunningModule coreCommands;
     private NetworkSession network;
     private ServerChatSession chat;
@@ -70,7 +73,7 @@ final class ModuleSession {
     private record Context(String moduleId, ModuleSession session, ServiceRegistry services,
                            ModulePermissions permissions, ModuleConfig config, ModuleDatabase database,
                            ModuleManagement management, ModuleChat chat, ModuleNetworking networking,
-                           ModuleStorage storage) implements ModuleRuntime {
+                           ModuleStorage storage, ModuleAccessories accessories) implements ModuleRuntime {
         @Override public UUID serverId() { return session.serverId; }
         @Override public boolean isRunning() { return session.phase == Phase.RUNNING; }
         @Override public SnapshotResult snapshot(ActionContext actor, SnapshotScope scope) {
@@ -90,6 +93,7 @@ final class ModuleSession {
         String step = "LuckPerms";
         try {
             permissions = new PermissionSession(server, catalog.permissions().keySet(), catalog.hasCommands());
+            accessories = new AccessorySession(server, catalog.accessories(), permissions);
             step = "networking";
             network = new NetworkSession(server, serverId, catalog.network(), permissions,
                     catalog.modules().stream().map(ModuleCatalog.Definition::id).toList());
@@ -137,6 +141,8 @@ final class ModuleSession {
             management.start();
             step = "storage.start";
             storage.forEach(StorageSession::start);
+            step = "accessories.start";
+            accessories.start();
             step = "networking.start";
             network.start(chat::disconnect);
             directory.running();
@@ -171,10 +177,12 @@ final class ModuleSession {
                     var view = permissions.forModule(id);
                     var data = new StorageSession(server, definitions, reports);
                     storage.add(data);
-                    var context = new Context(id, this, registry, view, config, db, reports, messages, channels, data.view());
+                    var context = new Context(id, this, registry, view, config, db, reports, messages, channels,
+                            data.view(), accessories.forModule(id, reports));
                     // 所有入口校验完成后再登记。onStart 中途失败仍需清理。
                     started.put(id, new RunningModule(instance, permissions, view));
                     instance.onStart(server, context);
+                    accessories.bind(context);
                     data.finishBinding();
                 }))))));
     }
@@ -251,13 +259,14 @@ final class ModuleSession {
         network.tick();
         chat.tick();
         database.tick();
+        accessories.tick();
         snapshots.tick();
     }
 
     void stopping() {
         if (phase != Phase.RUNNING) return;
         phase = Phase.STOPPING;
-        closeStorage();
+        closePersistenceAndAccessories();
         network.close();
         chat.close();
         snapshots.close();
@@ -288,7 +297,7 @@ final class ModuleSession {
     }
 
     private void closeModules(Throwable startupFailure) {
-        closeStorage();
+        closePersistenceAndAccessories();
         if (network != null) network.close();
         if (chat != null) chat.close();
         // 启动回滚和直接收到 SERVER_STOPPED 都可能跳过 onStopping。保留失败模块的原阶段。
@@ -314,7 +323,9 @@ final class ModuleSession {
         directory.clear();
     }
 
-    private void closeStorage() {
+    private void closePersistenceAndAccessories() {
+        if (accessories != null) accessories.close();
+        accessories = null;
         storage.forEach(StorageSession::close);
         storage.clear();
     }

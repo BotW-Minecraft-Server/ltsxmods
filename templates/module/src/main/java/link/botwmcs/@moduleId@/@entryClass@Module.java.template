@@ -6,6 +6,8 @@ import link.botwmcs.ltsxcore.api.module.ModuleRegistration;
 public final class @entryClass@Module implements LtsxModule {
     @Override
     public void register(ModuleRegistration registration) {
+        // 需要饰品时，先注册原版物品，再用 registration.accessories() 声明布局和物品行为。
+        // 引用已有槽位无需重复声明。公共侧不登记渲染器，也不直接调用 Trinkets。
         // 用 registration.permissions().register(node, description) 登记 ltsx.@moduleId@.<action> 节点。
         // 用 lifecycle 返回的 ModuleCommands 声明路径。CommandPolicy.player(node) 只允许 LP 授权的玩家。
         // playerAndConsole(node) 另允许本机控制台与 RCON。console() 只允许这两种控制台。

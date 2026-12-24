@@ -17,6 +17,8 @@ val fabric = property("fabric_api_version").toString()
 val permission = property("fabric_permission_version").toString()
 val lp = property("luckperms_version").toString()
 val lpFile = property("luckperms_file_id").toString()
+val trinkets = property("trinkets_version").toString()
+val trinketsFile = property("trinkets_file_id").toString()
 
 allprojects {
     group = "link.botwmcs"
@@ -65,12 +67,22 @@ repositories {
         }
         filter { includeGroup("ltsx.modrinth") }
     }
+    exclusiveContent {
+        forRepository {
+            ivy("https://cdn.modrinth.com/data/XaT8sLP6/versions/") {
+                patternLayout { artifact("[revision]/[artifact].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup("ltsx.trinkets") }
+    }
 }
 dependencies {
     add(sqlitePackage.name, "ltsx.nuget:sourcegear.sqlite3:$sqliteVersion@nupkg")
     add(platformMods.name, "net.fabricmc.fabric-api:fabric-api:$fabric")
     add(platformMods.name, "net.fabricmc.fabric-api:fabric-permission-api-v1:$permission")
     add(platformMods.name, "ltsx.modrinth:LuckPerms-Fabric-$lp:$lpFile@jar")
+    add(platformMods.name, "ltsx.trinkets:trinkets-$trinkets:$trinketsFile@jar")
 }
 
 val stageSqlite = tasks.register("stageSqlite") {
@@ -98,6 +110,7 @@ val stageSqlite = tasks.register("stageSqlite") {
 }
 
 val expectedHashes = mapOf(
+    "trinkets-$trinkets-$trinketsFile.jar" to property("trinkets_sha256").toString(),
     "fabric-api-$fabric.jar" to property("fabric_api_sha256").toString(),
     "fabric-permission-api-v1-$permission.jar" to property("fabric_permission_sha256").toString(),
     "LuckPerms-Fabric-$lp-$lpFile.jar" to property("luckperms_sha256").toString()
@@ -121,7 +134,9 @@ val stagePlatform = tasks.register<Sync>("stagePlatform") {
     from(platformMods)
     into(layout.buildDirectory.dir("platform"))
     rename("LuckPerms-Fabric-$lp-$lpFile.jar", "LuckPerms-Fabric-$lp.jar")
+    rename { if (it == "trinkets-$trinkets-$trinketsFile.jar") "trinkets-$trinkets.jar" else it }
 }
+val trinketsJar = files(stagePlatform).asFileTree.matching { include("trinkets-*.jar") }
 
 val fabricProjects = subprojects.filter { it.path == ":ltsxcore" || it.path.startsWith(":modules:") }
 configure(listOf(rootProject) + fabricProjects) {
@@ -181,7 +196,9 @@ configure(fabricProjects) {
         }
     }
     dependencies {
-        if (modId != "ltsxcore") {
+        if (modId == "ltsxcore") {
+            add("compileOnly", trinketsJar)
+        } else {
             add("implementation", project(":ltsxcore"))
             // Loom splits client classes from the common project dependency.
             add("clientImplementation", rootProject.project(":ltsxcore")
@@ -194,7 +211,7 @@ configure(fabricProjects) {
     }
     tasks.named<Jar>("jar") { archiveFileName.set("$modId.jar") }
     tasks.named<ProcessResources>("processResources") {
-        val tokens = mapOf("version" to project.version.toString(), "minecraft_version" to mc,
+        val tokens = mapOf("version" to project.version.toString(), "minecraft_version" to mc, "trinkets_version" to trinkets,
             "loader_version" to loader, "fabric_api_version" to fabric, "luckperms_version" to lp)
         inputs.properties(tokens)
         filesMatching("fabric.mod.json") {
@@ -250,7 +267,7 @@ loom {
             runDirectory.set(layout.projectDirectory.dir("run/$name"))
             // Loom 没有发行清单。只从自有工程中补齐没有 ltsx:module 入口的模组。
             property("ltsxcore.devModules", fabricProjects.joinToString(",") { it.name })
-            task { classpath(modJars) }
+            task { classpath(modJars, trinketsJar) }
         }
         named("server") {
             task {

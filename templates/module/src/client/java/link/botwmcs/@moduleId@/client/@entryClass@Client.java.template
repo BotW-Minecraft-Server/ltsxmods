@@ -9,6 +9,7 @@ public final class @entryClass@Client implements ClientModInitializer {
     public void onInitializeClient() {
         LtsxClient.register(@entryClass@Mod.MOD_ID, registration -> {
             // 在这里通过 registration.chat() 和 registration.networking() 登记客户端扩展。
+            // 用 registration.accessories().registerRenderer(item, renderer) 登记本模块的饰品渲染器。
             // 进入游戏后通过 LtsxClient.current() 取得本次连接，勿保存注册入口。
         });
     }
